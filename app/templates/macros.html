@@ -57,3 +57,12 @@
 {% endfor %}
 </ul>
 {% endmacro %}
+
+{% macro goto_latest() %}
+{% if latest_month and latest_month != sel_month %}
+<form method="post" action="{{ url_for('core.select') }}" style="display:inline">
+  <input type="hidden" name="month" value="{{ latest_month }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+  <button class="btn sm">{{ icon('calendar', 14) }} Go to {{ latest_month|monthlong }}</button>
+</form>
+{% endif %}
+{% endmacro %}

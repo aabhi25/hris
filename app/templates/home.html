@@ -3,7 +3,7 @@
 <div class="page-head">
   <div><h1>{{ client.name if client else 'All companies' }} · {{ sel_month|monthlong }}</h1>
   <div class="sub">{% if locked %}<span class="badge ok">{{ icon('lock', 13) }} Locked</span> Figures are frozen for this month.{% elif client %}<span class="badge warn">Open</span> Figures update as you import and edit.{% else %}Totals across all companies.{% endif %}
-  {% if not t.count and latest_month and latest_month != sel_month %}<span>· No attendance for this month yet. <a href="#" onclick="var s=document.querySelector('select[name=month]');s.value='{{ latest_month }}';s.form.submit();return false">Go to {{ latest_month|monthlong }}</a></span>{% endif %}</div></div>
+  {% if not t.count %}{% from 'macros.html' import goto_latest with context %}{{ goto_latest() }}{% endif %}</div></div>
   <div class="actions"><a class="btn" href="{{ url_for('attendance.import_page', kind='attendance') }}">{{ icon('upload', 16) }} Import attendance</a>
   <a class="btn primary" href="{{ url_for('payrun.index') }}">{{ icon('calc', 16) }} Open payroll</a></div>
 </div>

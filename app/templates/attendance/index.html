@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% from 'macros.html' import dc %}
+{% extends 'base.html' %}{% from 'macros.html' import dc, goto_latest with context %}
 {% block title %}Attendance{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Attendance &amp; overtime · {{ sel_month|monthlong }}</h1>
@@ -18,6 +18,7 @@
 <td class="num">{{ p.working_days|days }}{% if p.client_present is not none and (p.client_present - p.calc_working)|abs > 0.001 %}<div class="badge warn" title="Day codes add up to {{ p.calc_working|days }}">codes {{ p.calc_working|days }}</div>{% endif %}</td>
 <td class="num">{{ p.leave_days|days }}</td><td class="num"><b>{{ p.total_days|days }}</b></td><td class="num">{{ p.ot_actual|days }}</td><td class="num">{{ p.ot_paid_hours|days }}</td></tr>
 {% else %}<tr><td colspan="{{ dim + 8 }}"><div class="empty">{{ icon('calendar', 28) }}<div>No attendance for {{ sel_month|monthlong }} yet.</div>
+{% if latest_month and latest_month != sel_month %}<div style="margin-top:10px">The latest month with attendance is {{ latest_month|monthlong }}. {{ goto_latest() }}</div>{% endif %}
 {% if can('operator') %}<a class="btn primary" style="margin-top:10px" href="{{ url_for('attendance.import_page', kind='attendance') }}">Import the client's attendance sheet</a>{% endif %}</div></td></tr>{% endfor %}</tbody>
 </table></div></div>
 <dialog id="dlg-add"><form method="post" action="{{ url_for('attendance.add') }}">

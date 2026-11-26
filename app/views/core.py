@@ -56,6 +56,7 @@ def inject():
         sel_client_id=cid,
         all_clients=[dict(r) for r in con.execute("SELECT id, code, name, active FROM clients ORDER BY sort, id")],
         month_options=month_choices(),
+        latest_month=con.execute("SELECT MAX(month) m FROM attendance").fetchone()["m"],
         company=get_settings(con).get("company_name") or "KJS HRMS",
     )
 
@@ -207,9 +208,8 @@ def home():
              text=f"Last backup {last_backup:%d-%m-%Y %H:%M}" if last_backup else "No backup yet"),
     ]
     attention = [c for c in checks if c["count"] and c["level"] in ("error", "warning")]
-    latest_month = con.execute("SELECT MAX(month) m FROM attendance").fetchone()["m"]
     return render_template("home.html", t=t, bill=bill, steps=steps, attention=attention, locked=locked,
-                           client=client, errors=errors, latest_month=latest_month)
+                           client=client, errors=errors)
 
 
 @bp.route("/search")

@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% from 'macros.html' import check_list %}
+{% extends 'base.html' %}{% from 'macros.html' import check_list, goto_latest with context %}
 {% block title %}Payroll{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Payroll · {{ sel_month|monthlong }}</h1>
@@ -37,7 +37,7 @@
       <td class="num">{{ p.ot_actual|days }}{% if p.ot_actual %} <span class="muted">({{ p.ot_paid_hours|days }})</span>{% endif %}</td><td class="num">{{ p.ot_amount|inr }}</td>
       <td class="num"><b>{{ p.gross|inr }}</b></td><td class="num">{{ p.pf|inr }}</td><td class="num">{{ p.esi|inr }}</td>
       <td class="num">{{ (p.bus + p.advance_recovery + p.other_deduction)|inr }}</td><td class="num"><b>{{ p.net|inr }}</b></td></tr>
-    {% else %}<tr><td colspan="14"><div class="empty">No attendance for this month yet.</div></td></tr>{% endfor %}</tbody>
+    {% else %}<tr><td colspan="14"><div class="empty">No attendance for {{ sel_month|monthlong }} yet. {{ goto_latest() }}</div></td></tr>{% endfor %}</tbody>
     {% if rows %}<tfoot><tr class="grand"><td></td><td>Total ({{ t.count }})</td><td></td><td class="num">{{ t.total_days|days }}</td><td></td><td class="num">{{ t.basic_earned|inr }}</td><td class="num">{{ t.vda_earned|inr }}</td>
       <td class="num">{{ t.ot_actual|days }} ({{ t.ot_paid_hours|days }})</td><td class="num">{{ t.ot_amount|inr }}</td><td class="num">{{ t.gross|inr }}</td><td class="num">{{ t.pf|inr }}</td><td class="num">{{ t.esi|inr }}</td>
       <td class="num">{{ (t.bus + t.advance_recovery + t.other_deduction)|inr }}</td><td class="num">{{ t.net|inr }}</td></tr></tfoot>{% endif %}

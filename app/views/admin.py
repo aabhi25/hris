@@ -8,7 +8,8 @@ import threading
 import time
 from pathlib import Path
 
-from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for, g)
+from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session,
+                   url_for, g)
 from werkzeug.security import generate_password_hash
 
 from .. import security
@@ -433,5 +434,8 @@ def import_done(job_id):
     job = _jobs.get(job_id)
     if not job or job["state"] != "done":
         return redirect(url_for("admin.import_workbook"))
+    latest = get_db().execute("SELECT MAX(month) m FROM attendance").fetchone()["m"]
+    if latest:
+        session["month"] = latest
     flash(f"Workbook imported in {round(job['finished'] - job['started'], 1)} seconds.", "ok")
     return render_template("admin/import_done.html", report=job["report"])
