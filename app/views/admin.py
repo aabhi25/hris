@@ -1,0 +1,365 @@
+"""Settings, statutory rates, lists, users, backups, change log, workbook import."""
+from __future__ import annotations
+
+import json
+import secrets
+import tempfile
+from pathlib import Path
+
+from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for, g)
+from werkzeug.security import generate_password_hash
+
+from .. import security
+from ..db import get_db, get_settings, set_setting, audit, backup, restore, diff
+from ..importer import import_workbook as do_import
+from ..util import month_start, iso
+from . import require, form_float, form_value
+
+bp = Blueprint("admin", __name__, url_prefix="/admin")
+
+SETTING_GROUPS = [
+    ("Company", [("company_name", "Company name"), ("company_address", "Registered office address"),
+                 ("gstin", "GSTIN"), ("pan", "PAN"), ("tan", "TAN"), ("state_code", "State code (GST)"),
+                 ("state_of_work", "State of work (printed on registers)"), ("email", "Email"),
+                 ("mobile", "Mobile numbers")]),
+    ("Compliance", [("epf_code", "EPF establishment code"), ("esic_code", "ESIC code"),
+                    ("licence_no", "Contractor licence no."), ("licence_valid_till", "Licence valid till"),
+                    ("lin", "Labour Identification No. (LIN)"), ("signatory", "Authorised signatory"),
+                    ("wage_period", "Wage period")]),
+    ("Invoice and bank", [("invoice_prefix", "Invoice number prefix"), ("sac_code", "SAC code"),
+                          ("bank_name", "Bank name"), ("bank_branch", "Branch"), ("bank_account", "Account number"),
+                          ("bank_ifsc", "IFSC")]),
+]
+
+RATE_FIELDS = [
+    ("Statutory", [("epf_rate", "EPF employee rate", "pct"), ("pf_cap", "PF wage cap for deduction (0 = no cap)", "money"),
+                   ("eps_rate", "Employer EPS rate", "pct"), ("edli_rate", "EDLI rate", "pct"),
+                   ("esi_ee_rate", "ESI employee rate", "pct"), ("esi_er_rate", "ESI employer rate", "pct"),
+                   ("pf_ceiling", "PF wage ceiling (ECR EPF / EDLI wages)", "money"),
+                   ("eps_ceiling", "EPS wage ceiling", "money"), ("esi_ceiling", "ESI wage ceiling", "money"),
+                   ("default_gst", "Default GST rate", "pct")]),
+    ("Wages and overtime", [("basis_days", "Wage basis days (monthly rate / days)", "num"),
+                            ("ot_multiple", "OT rate multiple (x normal hourly rate)", "num"),
+                            ("ot_divisor", "Paid OT hours = actual hours divided by", "num"),
+                            ("ot_step", "Round paid OT hours up to (hours)", "num")]),
+    ("Attendance credits", [("credit_p", "P (present)", "num"), ("credit_hl", "HL (paid holiday)", "num"),
+                            ("credit_hf", "HF (half day)", "num"), ("credit_od", "OD (on duty)", "num"),
+                            ("credit_pl", "PL (paid leave)", "num")]),
+]
+
+
+@bp.route("/settings", methods=["GET", "POST"])
+@require("admin")
+def settings():
+    con = get_db()
+    if request.method == "POST":
+        old = get_settings(con)
+        new = {k: (request.form.get(k) or "").strip() for _, fs in SETTING_GROUPS for k, _ in fs}
+        for k, v in new.items():
+            set_setting(con, k, v)
+        audit(con, "settings", None, "update", diff(old, new))
+        con.commit()
+        flash("Settings saved.", "ok")
+        return redirect(url_for("admin.settings"))
+    return render_template("admin/settings.html", s=get_settings(con), groups=SETTING_GROUPS)
+
+
+@bp.route("/rates", methods=["GET", "POST"])
+@require("admin")
+def rates():
+    con = get_db()
+    rows = [dict(r) for r in con.execute("SELECT * FROM statutory_rates ORDER BY effective_from DESC")]
+    if request.method == "POST":
+        eff = month_start(form_value("effective_from") or "")
+        if not eff:
+            flash("Choose the month the rates apply from.", "error")
+            return redirect(url_for("admin.rates"))
+        d = {"effective_from": eff}
+        for _, fs in RATE_FIELDS:
+            for k, _l, kind in fs:
+                v = form_float(k)
+                if v is None:
+                    flash(f"Enter a value for every rate.", "error")
+                    return redirect(url_for("admin.rates"))
+                d[k] = v / 100 if kind == "pct" else v
+        exists = con.execute("SELECT * FROM statutory_rates WHERE effective_from = ?", (eff,)).fetchone()
+        if exists:
+            con.execute(f"UPDATE statutory_rates SET {', '.join(f'{k} = ?' for k in d)} WHERE id = ?",
+                        list(d.values()) + [exists["id"]])
+            audit(con, "rates", eff, "update", diff(dict(exists), d))
+        else:
+            con.execute(f"INSERT INTO statutory_rates({','.join(d)}) VALUES ({','.join('?' * len(d))})", list(d.values()))
+            audit(con, "rates", eff, "create", d)
+        con.commit()
+        flash(f"Rates saved, applying from {eff[:7]}. Locked months keep their figures.", "ok")
+        return redirect(url_for("admin.rates"))
+    return render_template("admin/rates.html", rows=rows, fields=RATE_FIELDS, current=rows[0] if rows else {})
+
+
+@bp.route("/rates/<int:rid>/delete", methods=["POST"])
+@require("admin")
+def delete_rate(rid):
+    con = get_db()
+    if con.execute("SELECT COUNT(*) n FROM statutory_rates").fetchone()["n"] <= 1:
+        flash("At least one set of rates is needed.", "error")
+    else:
+        r = con.execute("SELECT * FROM statutory_rates WHERE id = ?", (rid,)).fetchone()
+        con.execute("DELETE FROM statutory_rates WHERE id = ?", (rid,))
+        audit(con, "rates", r["effective_from"] if r else rid, "delete", dict(r) if r else None)
+        con.commit()
+        flash("Rate set removed.", "ok")
+    return redirect(url_for("admin.rates"))
+
+
+@bp.route("/lists", methods=["GET", "POST"])
+@require("admin")
+def lists():
+    con = get_db()
+    if request.method == "POST":
+        kind = request.form.get("kind")
+        name = (request.form.get("name") or "").strip()
+        if kind in ("designation", "department") and name:
+            if request.form.get("remove"):
+                con.execute("DELETE FROM lookups WHERE kind = ? AND name = ?", (kind, name))
+            else:
+                con.execute("INSERT OR IGNORE INTO lookups(kind, name, sort) VALUES (?, ?, "
+                            "(SELECT COALESCE(MAX(sort), 0) + 1 FROM lookups WHERE kind = ?))", (kind, name, kind))
+            con.commit()
+        return redirect(url_for("admin.lists"))
+    data = {k: [r["name"] for r in con.execute("SELECT name FROM lookups WHERE kind = ? ORDER BY sort, name", (k,))]
+            for k in ("designation", "department")}
+    return render_template("admin/lists.html", data=data)
+
+
+@bp.route("/users", methods=["GET", "POST"])
+@require("admin")
+def users():
+    con = get_db()
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "add":
+            u = (request.form.get("username") or "").strip().lower()
+            p = request.form.get("password") or ""
+            role = request.form.get("role") or "operator"
+            problem = security.password_problem(p, u)
+            if len(u) < 3 or role not in ("admin", "operator", "viewer"):
+                flash("Username needs 3 or more characters.", "error")
+            elif problem:
+                flash(problem, "error")
+            elif con.execute("SELECT 1 FROM users WHERE username = ?", (u,)).fetchone():
+                flash("That username is taken.", "error")
+            else:
+                cur = con.execute("INSERT INTO users(username, full_name, password_hash, role) VALUES (?,?,?,?)",
+                                  (u, request.form.get("full_name") or u, generate_password_hash(p), role))
+                audit(con, "user", cur.lastrowid, "create", {"username": u, "role": role})
+                flash("User added.", "ok")
+        else:
+            uid = int(request.form.get("uid") or 0)
+            row = con.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+            if not row:
+                abort(404)
+            admins = con.execute("SELECT COUNT(*) n FROM users WHERE role = 'admin' AND active = 1").fetchone()["n"]
+            if action == "role":
+                role = request.form.get("role")
+                if row["role"] == "admin" and role != "admin" and admins <= 1:
+                    flash("There must be at least one administrator.", "error")
+                elif role in ("admin", "operator", "viewer"):
+                    con.execute("UPDATE users SET role = ? WHERE id = ?", (role, uid))
+                    audit(con, "user", uid, "role", {"role": role})
+            elif action == "password":
+                p = request.form.get("password") or ""
+                problem = security.password_problem(p, row["username"])
+                if problem:
+                    flash(problem, "error")
+                else:
+                    con.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(p), uid))
+                    audit(con, "user", uid, "password")
+                    flash("Password changed.", "ok")
+            elif action == "toggle":
+                if row["active"] and row["role"] == "admin" and admins <= 1:
+                    flash("There must be at least one administrator.", "error")
+                elif uid == g.user["id"]:
+                    flash("You cannot deactivate yourself.", "error")
+                else:
+                    con.execute("UPDATE users SET active = 1 - active WHERE id = ?", (uid,))
+                    audit(con, "user", uid, "deactivate" if row["active"] else "activate")
+        con.commit()
+        return redirect(url_for("admin.users"))
+    return render_template("admin/users.html", users=con.execute("SELECT * FROM users ORDER BY username").fetchall())
+
+
+@bp.route("/password", methods=["GET", "POST"])
+def my_password():
+    con = get_db()
+    if request.method == "POST":
+        from werkzeug.security import check_password_hash
+        if not check_password_hash(g.user["password_hash"], request.form.get("current") or ""):
+            flash("Current password is wrong.", "error")
+        elif security.password_problem(request.form.get("password") or "", g.user["username"]):
+            flash(security.password_problem(request.form.get("password") or "", g.user["username"]), "error")
+        elif request.form.get("password") != request.form.get("password2"):
+            flash("The two new passwords do not match.", "error")
+        else:
+            con.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                        (generate_password_hash(request.form["password"]), g.user["id"]))
+            audit(con, "user", g.user["id"], "password")
+            con.commit()
+            flash("Password changed.", "ok")
+            return redirect(url_for("core.home"))
+    return render_template("admin/password.html")
+
+
+def _backup_dir():
+    return Path(current_app.config["BACKUP_DIR"])
+
+
+def _valid_sqlite(path: Path) -> bool:
+    import sqlite3
+    try:
+        with open(path, "rb") as f:
+            if f.read(16) != b"SQLite format 3\x00":
+                return False
+        con = sqlite3.connect(path)
+        ok = con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        has = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'workers'").fetchone()
+        con.close()
+        return ok and bool(has)
+    except Exception:
+        return False
+
+
+def _restore_from(con, path: Path):
+    backup(current_app.config["DATABASE"], _backup_dir(), 1000)
+    con.close()
+    g.pop("db", None)
+    restore(current_app.config["DATABASE"], path)
+
+
+@bp.route("/backups", methods=["GET", "POST"])
+@require("admin")
+def backups():
+    con = get_db()
+    if request.method == "POST":
+        action = request.form.get("action")
+        keep = int(get_settings(con).get("backup_keep") or 30)
+        if action == "now":
+            try:
+                p = backup(current_app.config["DATABASE"], _backup_dir(), keep)
+                audit(con, "backup", p.name, "create")
+                con.commit()
+                flash(f"Backup saved: {p.name}", "ok")
+            except Exception as exc:
+                flash(f"Backup failed: {exc}", "error")
+        elif action == "keep":
+            v = request.form.get("backup_keep") or "30"
+            set_setting(con, "backup_keep", v if v.isdigit() and int(v) > 0 else "30")
+            con.commit()
+            flash("Saved.", "ok")
+        elif action == "restore":
+            path = _backup_dir() / Path(request.form.get("name") or "").name
+            if not path.exists() or request.form.get("confirm") != "RESTORE":
+                flash("Type RESTORE to confirm.", "error")
+            else:
+                audit(con, "backup", path.name, "restore")
+                con.commit()
+                _restore_from(con, path)
+                flash(f"Restored from {path.name}. The data from before restoring was backed up first.", "warn")
+        elif action == "upload":
+            f = request.files.get("file")
+            if not f or not f.filename or request.form.get("confirm") != "RESTORE":
+                flash("Choose a backup file and type RESTORE to confirm.", "error")
+            else:
+                tmp = Path(current_app.config["TMP_DIR"]) / f"upload-{secrets.token_hex(6)}.db"
+                f.save(tmp)
+                try:
+                    if not _valid_sqlite(tmp):
+                        flash("That file is not a KJS HRMS backup.", "error")
+                    else:
+                        audit(con, "backup", f.filename, "restore_upload")
+                        con.commit()
+                        _restore_from(con, tmp)
+                        flash(f"Restored from the uploaded file {f.filename}.", "warn")
+                finally:
+                    tmp.unlink(missing_ok=True)
+        return redirect(url_for("admin.backups"))
+    d = _backup_dir()
+    files = sorted(d.glob("kjs-hrms_*.db"), reverse=True) if d.exists() else []
+    return render_template("admin/backups.html", files=files,
+                           keep=get_settings(con).get("backup_keep") or "30")
+
+
+@bp.route("/backups/documents.zip")
+@require("admin")
+def documents_zip():
+    import io
+    import zipfile
+    import datetime as dt
+    docs = Path(current_app.config["DOCS_DIR"])
+    con = get_db()
+    codes = {str(r["id"]): r["code"] for r in con.execute("SELECT id, code FROM workers")}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(docs.rglob("*")):
+            if f.is_file():
+                wid = f.parent.name
+                z.write(f, f"{codes.get(wid, wid)}/{f.name}")
+    audit(con, "backup", "documents.zip", "download")
+    con.commit()
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, mimetype="application/zip",
+                     download_name=f"kjs-hrms-documents_{dt.date.today():%Y-%m-%d}.zip")
+
+
+@bp.route("/backups/<name>")
+@require("admin")
+def download_backup(name):
+    p = _backup_dir() / Path(name).name
+    if not p.exists() or not p.name.startswith("kjs-hrms_"):
+        abort(404)
+    audit(get_db(), "backup", p.name, "download")
+    get_db().commit()
+    return send_file(p, as_attachment=True, download_name=p.name)
+
+
+@bp.route("/log")
+@require("admin")
+def log():
+    con = get_db()
+    entity = request.args.get("entity") or ""
+    sql = "SELECT * FROM audit_log"
+    p = []
+    if entity:
+        sql += " WHERE entity = ?"
+        p.append(entity)
+    rows = [dict(r, details=json.loads(r["details"]) if r["details"] else None)
+            for r in con.execute(sql + " ORDER BY id DESC LIMIT 500", p)]
+    entities = [r["entity"] for r in con.execute("SELECT DISTINCT entity FROM audit_log ORDER BY entity")]
+    return render_template("admin/log.html", rows=rows, entities=entities, entity=entity)
+
+
+@bp.route("/import-workbook", methods=["GET", "POST"])
+@require("admin")
+def import_workbook():
+    con = get_db()
+    has_data = bool(con.execute("SELECT 1 FROM workers").fetchone())
+    if request.method == "POST":
+        if has_data:
+            flash("The database already has workers. Import is only for a new, empty database.", "error")
+            return redirect(url_for("admin.import_workbook"))
+        f = request.files.get("file")
+        if not f or not f.filename.lower().endswith((".xlsx", ".xlsm")):
+            flash("Choose the KJS payroll workbook (.xlsx).", "error")
+            return redirect(url_for("admin.import_workbook"))
+        with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False, dir=current_app.config["TMP_DIR"]) as tmp:
+            f.save(tmp.name)
+        try:
+            report = do_import(con, tmp.name)
+        except Exception as exc:
+            con.rollback()
+            flash(f"Import failed: {exc}", "error")
+            return redirect(url_for("admin.import_workbook"))
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+        flash("Workbook imported.", "ok")
+        return render_template("admin/import_done.html", report=report)
+    return render_template("admin/import.html", has_data=has_data)

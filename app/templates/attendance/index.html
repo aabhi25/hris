@@ -1,0 +1,28 @@
+{% extends 'base.html' %}{% from 'macros.html' import dc %}
+{% block title %}Attendance{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Attendance &amp; overtime · {{ sel_month|monthlong }}</h1>
+<div class="sub">{{ rows|length }} worker(s) on the muster. Click a row to view or correct it.</div></div>
+<div class="actions">{% if can('operator') %}
+  <a class="btn primary" href="{{ url_for('attendance.import_page', kind='attendance') }}">{{ icon('upload', 16) }} Import attendance</a>
+  <a class="btn" href="{{ url_for('attendance.import_page', kind='overtime') }}">{{ icon('upload', 16) }} Import OT</a>
+  <button class="btn" data-open="dlg-add">{{ icon('plus', 16) }} Add a worker to this month</button>{% endif %}
+</div></div>
+<div class="filters"><input type="search" placeholder="Filter by name or code" data-filter="#att"><span class="muted small">
+{% for k, v in day_codes.items() %}{{ dc(k) }} {{ v }}&nbsp; {% endfor %}</span></div>
+<div class="card flush"><div class="table-wrap tall"><table class="data compact grid-att" id="att">
+<thead><tr><th>Code</th><th>Name</th><th>Dept</th>{% for i in range(1, dim + 1) %}<th class="d">{{ i }}</th>{% endfor %}<th class="num">Present</th><th class="num">PL</th><th class="num">Paid days</th><th class="num">OT hrs</th><th class="num">Paid OT</th></tr></thead>
+<tbody>{% for p in rows %}<tr data-href="{{ url_for('attendance.edit', wid=p.worker_id, month=p.month) }}">
+<td class="code">{{ p.code }}</td><td class="nowrap"><b>{{ p.name }}</b>{% if p.locked %} {{ icon('lock', 12) }}{% endif %}</td><td class="small muted nowrap">{{ p.client_department }}</td>
+{% for i in range(dim) %}<td class="d">{{ dc(p.days[i] if i < p.days|length else '') }}</td>{% endfor %}
+<td class="num">{{ p.working_days|days }}{% if p.client_present is not none and (p.client_present - p.calc_working)|abs > 0.001 %}<div class="badge warn" title="Day codes add up to {{ p.calc_working|days }}">codes {{ p.calc_working|days }}</div>{% endif %}</td>
+<td class="num">{{ p.leave_days|days }}</td><td class="num"><b>{{ p.total_days|days }}</b></td><td class="num">{{ p.ot_actual|days }}</td><td class="num">{{ p.ot_paid_hours|days }}</td></tr>
+{% else %}<tr><td colspan="{{ dim + 8 }}"><div class="empty">{{ icon('calendar', 28) }}<div>No attendance for {{ sel_month|monthlong }} yet.</div>
+{% if can('operator') %}<a class="btn primary" style="margin-top:10px" href="{{ url_for('attendance.import_page', kind='attendance') }}">Import the client's attendance sheet</a>{% endif %}</div></td></tr>{% endfor %}</tbody>
+</table></div></div>
+<dialog id="dlg-add"><form method="post" action="{{ url_for('attendance.add') }}">
+  <div class="card-head"><h2>Add a worker to {{ sel_month|monthlong }}</h2></div>
+  <div class="card-body"><div class="field"><label>Employee code</label><input type="text" name="code" autofocus></div></div>
+  <div class="card-body btn-row" style="border-top:1px solid var(--line)"><button class="btn primary">Continue</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form></dialog>
+{% endblock %}

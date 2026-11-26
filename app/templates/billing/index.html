@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% block title %}Billing{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Billing · FY {{ fy }}</h1><div class="sub">Invoice amounts come straight from the payroll. Enter the invoice number, date and payments on each month.</div></div>
+<div class="actions"><a class="btn" href="{{ url_for('billing.gst') }}">GST summary</a></div></div>
+{% for c, months in sections %}
+<div class="card flush">
+  <div class="card-head"><h2>{{ c.name }}</h2><span class="muted small">{{ c.code }} · GSTIN {{ c.gstin or '-' }}</span></div>
+  <div class="table-wrap"><table class="data">
+  <thead><tr><th>Month</th><th class="num">Workers</th><th class="num">Man-days</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Invoice total</th><th>Invoice no.</th><th>Date</th><th>Status</th><th class="num">Received</th><th class="num">Outstanding</th><th></th></tr></thead>
+  <tbody>{% for r in months %}<tr data-href="{{ url_for('billing.invoice', cid=c.id, month=r.month) }}">
+    <td class="nowrap"><b>{{ r.month|month }}</b> {% if r.locked %}{{ icon('lock', 13) }}{% endif %}</td><td class="num">{{ r.bill.qty }}</td><td class="num">{{ r.bill.mandays|days }}</td>
+    <td class="num">{{ r.bill.taxable|inr }}</td><td class="num">{{ r.bill.gst|inr }}</td><td class="num"><b>{{ r.bill.total|inr }}</b></td>
+    <td class="code">{{ r.inv.invoice_no or '' }}</td><td class="nowrap">{{ r.inv.invoice_date|date }}</td>
+    <td>{% if r.inv.status %}<span class="badge {{ {'Paid':'ok','Part Paid':'warn','Sent':'info','Cancelled':'grey'}.get(r.inv.status, 'grey') }}">{{ r.inv.status }}</span>{% else %}<span class="badge grey">Not raised</span>{% endif %}</td>
+    <td class="num">{{ r.inv.amount_received|inr if r.inv.amount_received else '' }}</td><td class="num">{{ r.outstanding|inr if r.outstanding is not none else '' }}</td>
+    <td><a class="btn sm" href="{{ url_for('billing.invoice_file', cid=c.id, month=r.month) }}" target="_blank">PDF</a></td></tr>
+  {% else %}<tr><td colspan="12" class="empty">No payroll this year yet.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endfor %}
+{% endblock %}

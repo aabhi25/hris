@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1></div></div>
+{% include 'admin/_tabs.html' %}
+<form method="post" class="card">
+{% for title, fields in groups %}<fieldset><legend>{{ title }}</legend><div class="form-grid">
+  {% for key, label in fields %}<div class="field {{ 'wide' if key == 'company_address' }}"><label>{{ label }}</label>
+  {% if key == 'company_address' %}<textarea name="{{ key }}">{{ s.get(key, '') }}</textarea>{% else %}<input type="text" name="{{ key }}" value="{{ s.get(key, '') }}">{% endif %}
+  {% if not s.get(key) and key in ('licence_no','lin','bank_name','bank_account','bank_ifsc') %}<div class="err">Not filled in yet: printed on {{ 'the invoice' if key.startswith('bank') else 'cards and certificates' }}</div>{% endif %}</div>{% endfor %}
+</div></fieldset>{% endfor %}
+<div class="form-actions"><button class="btn primary">Save settings</button></div>
+</form>
+{% endblock %}

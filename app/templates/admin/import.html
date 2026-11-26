@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% block title %}Import workbook{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1></div></div>
+{% include 'admin/_tabs.html' %}
+<div class="card" style="max-width:760px">
+  <h2>Import the KJS Excel payroll workbook</h2>
+  {% if has_data %}
+  <div class="note">This database already has workers, so the import is switched off. It is meant for the first start only, to bring over everything from the Excel file.</div>
+  {% else %}
+  <p>This brings over company settings, rates, clients, all workers, wage rates and rate changes, every month of attendance and OT pasted in the workbook, advances and deductions, and invoice numbers and payments. The app then recalculates everything itself.</p>
+  <form method="post" enctype="multipart/form-data" class="btn-row" style="margin-top:12px">
+    <input type="file" name="file" accept=".xlsx,.xlsm" style="max-width:380px"><button class="btn primary">{{ icon('upload', 16) }} Import</button></form>
+  {% endif %}
+</div>
+{% endblock %}

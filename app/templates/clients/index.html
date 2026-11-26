@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block title %}Clients{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Clients</h1><div class="sub">Principal employers you supply workers to</div></div>
+<div class="actions">{% if can('operator') %}<a class="btn primary" href="{{ url_for('clients.edit') }}">{{ icon('plus', 16) }} Add client</a>{% endif %}</div></div>
+<div class="card flush"><table class="data">
+<thead><tr><th>ID</th><th>Company</th><th>Location</th><th>GSTIN</th><th class="num">Working</th><th class="num">On muster ({{ sel_month|month }})</th><th class="num">EPF / ESIC on bill</th><th class="num">Service charge</th><th>Status</th></tr></thead>
+<tbody>{% for c in rows %}<tr data-href="{{ url_for('clients.edit', cid=c.id) }}">
+<td class="code">{{ c.code }}</td><td><b>{{ c.name }}</b></td><td>{{ c.location or '' }}</td><td class="code">{{ c.gstin or '' }}</td>
+<td class="num">{{ c.working }}</td><td class="num">{{ c.on_muster }}</td><td class="num">{{ c.epf_bill_rate|pct }} / {{ c.esic_bill_rate|pct }}</td>
+<td class="num">{{ c.service_charge|inr }}</td><td>{% if c.active %}<span class="badge ok">Active</span>{% else %}<span class="badge grey">Inactive</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="9" class="empty">No clients yet.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

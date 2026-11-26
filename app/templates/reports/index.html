@@ -1,0 +1,37 @@
+{% extends 'base.html' %}{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reports · {{ sel_month|monthlong }}</h1>
+<div class="sub">{{ n }} worker(s) in this selection. Every report follows the company and month in the top bar.</div></div></div>
+<div class="card" style="margin-bottom:16px">
+  <h2>Wage slips</h2>
+  <form class="btn-row" method="get" action="{{ url_for('reports.wage_slips') }}" target="_blank">
+    <label class="small muted" for="pd">Date of payment</label>
+    <input id="pd" type="date" name="pay_date" value="{{ pay_date }}" style="width:auto">
+    <button class="btn primary">{{ icon('printer', 16) }} All wage slips (PDF)</button>
+    <span class="muted small">Two slips per A4 page. For one worker, open their profile → Wages and pay.</span>
+  </form>
+</div>
+{% for group, items in groups.items() %}
+<h2 style="margin-top:20px">{{ group }}</h2>
+<div class="report-list">
+  {% for key, r in items %}
+  <div class="report">
+    <div><b>{{ r.title }}</b>{% if r.form %}<div class="f">{{ r.form }}</div>{% endif %}</div>
+    <div class="muted small">{{ r.desc }}</div>
+    <div class="btn-row">
+      <a class="btn sm" href="{{ url_for('reports.view', key=key) }}">View</a>
+      <a class="btn sm" href="{{ url_for('reports.pdf', key=key) }}" target="_blank">{{ icon('printer', 14) }} PDF</a>
+      <a class="btn sm" href="{{ url_for('reports.xlsx', key=key) }}">{{ icon('download', 14) }} Excel</a>
+      {% if key == 'ecr' %}<a class="btn sm primary" href="{{ url_for('reports.ecr_file') }}">{{ icon('download', 14) }} ECR .txt</a>{% endif %}
+      {% if key == 'esic' %}<a class="btn sm primary" href="{{ url_for('reports.esic_portal') }}">{{ icon('download', 14) }} Portal file</a>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+<h2 style="margin-top:20px">Billing</h2>
+<div class="report-list">
+  <div class="report"><div><b>Tax invoice</b></div><div class="muted small">Client invoice with GST, from the payroll.</div><div class="btn-row"><a class="btn sm" href="{{ url_for('billing.index') }}">Open billing</a></div></div>
+  <div class="report"><div><b>GST summary</b></div><div class="muted small">Invoices, GST, TDS, payments and outstanding by month.</div><div class="btn-row"><a class="btn sm" href="{{ url_for('billing.gst') }}">View</a><a class="btn sm" href="{{ url_for('billing.gst', format='xlsx') }}">Excel</a></div></div>
+</div>
+{% endblock %}

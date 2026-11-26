@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% block title %}Rates{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1></div></div>
+{% include 'admin/_tabs.html' %}
+<div class="note" style="margin-bottom:14px">Each set of rates applies from its month until the next set. To change a rate, add a new set from the month it starts: earlier months keep the old rates, and locked months never change. Confirm statutory rates and ceilings with your CA.</div>
+<div class="split">
+<form method="post" class="card"><h2>Add or update a set of rates</h2>
+  <div class="field" style="max-width:260px;margin-bottom:16px"><label>Applies from</label><input type="month" name="effective_from" value="{{ sel_month[:7] }}"></div>
+  {% for title, fs in fields %}<fieldset><legend>{{ title }}</legend><div class="form-grid">
+  {% for key, label, kind in fs %}<div class="field"><label>{{ label }}{% if kind == 'pct' %} (%){% endif %}</label>
+    <input type="text" name="{{ key }}" value="{{ ('%g'|format(current[key] * 100)) if kind == 'pct' else ('%g'|format(current[key])) }}"></div>{% endfor %}
+  </div></fieldset>{% endfor %}
+  <div class="form-actions"><button class="btn primary">Save rates</button></div>
+</form>
+<div class="card flush"><div class="card-head"><h2>History</h2></div>
+<table class="data compact"><thead><tr><th>From</th><th class="num">EPF</th><th class="num">ESI</th><th class="num">Basis days</th><th class="num">OT</th><th></th></tr></thead>
+<tbody>{% for r in rows %}<tr><td>{{ 'Start' if r.effective_from < '2001' else r.effective_from|month }}</td><td class="num">{{ r.epf_rate|pct }}</td><td class="num">{{ r.esi_ee_rate|pct }}</td><td class="num">{{ r.basis_days|days }}</td><td class="num">÷{{ r.ot_divisor|days }} ×{{ r.ot_multiple|days }}</td>
+<td>{% if rows|length > 1 %}<form method="post" action="{{ url_for('admin.delete_rate', rid=r.id) }}" data-confirm="Remove this set of rates?"><button class="btn ghost sm">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endblock %}

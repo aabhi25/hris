@@ -1,0 +1,52 @@
+{% extends 'base.html' %}{% from 'macros.html' import check_list %}
+{% block title %}Payroll{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Payroll · {{ sel_month|monthlong }}</h1>
+<div class="sub">{% if lock %}<span class="badge ok">{{ icon('lock', 13) }} Locked {{ lock.locked_at[:16] }} by {{ lock.locked_by }}</span> These figures are frozen.
+{% elif sel_client_id %}<span class="badge warn">Open</span> Live figures: they change as attendance, rates or deductions change.
+{% else %}All companies. Choose one company in the top bar to lock its month.{% endif %}</div></div>
+<div class="actions">
+  <a class="btn" href="{{ url_for('reports.xlsx', key='wages') }}">{{ icon('download', 16) }} Excel</a>
+  {% if sel_client_id and not lock and can('operator') %}
+  <form method="post" action="{{ url_for('payrun.lock') }}" data-confirm="Lock {{ sel_month|monthlong }}? After locking, attendance, OT and deductions for this month cannot change unless an administrator reopens it.">
+    {% if errors and can('admin') %}<label class="check small" style="display:inline-flex;margin-right:8px"><input type="checkbox" name="override" value="1"> Lock anyway</label>{% endif %}
+    <button class="btn primary" {{ 'disabled' if errors and not can('admin') }}>{{ icon('lock', 16) }} Lock month</button></form>
+  {% elif lock and can('admin') %}<button class="btn" data-open="dlg-unlock">{{ icon('unlock', 16) }} Reopen month</button>{% endif %}
+</div></div>
+<div class="kpis">
+  <div class="kpi"><div class="k">Workers</div><div class="v">{{ t.count }}</div></div>
+  <div class="kpi"><div class="k">Paid days</div><div class="v">{{ t.total_days|days }}</div></div>
+  <div class="kpi"><div class="k">Gross</div><div class="v"><small>Rs</small> {{ t.gross|inr }}</div></div>
+  <div class="kpi"><div class="k">PF</div><div class="v"><small>Rs</small> {{ t.pf|inr }}</div></div>
+  <div class="kpi"><div class="k">ESI</div><div class="v"><small>Rs</small> {{ t.esi|inr }}</div></div>
+  <div class="kpi"><div class="k">Other deductions</div><div class="v"><small>Rs</small> {{ (t.bus + t.advance_recovery + t.other_deduction)|inr }}</div></div>
+  <div class="kpi accent"><div class="k">Net payable</div><div class="v"><small>Rs</small> {{ t.net|inr }}</div></div>
+</div>
+{% if client_locks %}<div class="card" style="margin-bottom:16px"><h3>Lock status by company</h3><div class="btn-row">{% for c in client_locks %}<span class="badge {{ 'ok' if c.locked_at else 'warn' }}">{{ c.name }}: {{ 'locked' if c.locked_at else 'open' }}</span>{% endfor %}</div></div>{% endif %}
+  <details class="card flush" style="margin-bottom:16px" {{ 'open' if errors }}>
+    <summary class="card-head" style="cursor:pointer"><h2>Checks</h2>{% if errors %}<span class="badge err">{{ errors }} blocking</span>{% else %}<span class="badge ok">Ready to lock</span>{% endif %}<span class="muted small" style="margin-left:auto">click to show or hide</span></summary>
+    {{ check_list(checks) }}
+  </details>
+  <div class="card flush">
+    <div class="card-head"><h2>Wage sheet</h2><div class="actions"><input type="search" placeholder="Filter" data-filter="#pt" style="width:200px"></div></div>
+    <div class="table-wrap tall"><table class="data compact" id="pt">
+    <thead><tr><th>Code</th><th>Name</th><th>Department</th><th class="num">Days</th><th class="num">Rate</th><th class="num">Basic</th><th class="num">VDA</th><th class="num">OT hrs (paid)</th><th class="num">OT amt</th><th class="num">Gross</th><th class="num">PF</th><th class="num">ESI</th><th class="num">Other ded.</th><th class="num">Net</th></tr></thead>
+    <tbody>{% for p in rows %}<tr data-href="{{ url_for('payrun.worker', wid=p.worker_id, month=p.month) }}">
+      <td class="code">{{ p.code }}</td><td class="nowrap"><b>{{ p.name }}</b></td><td class="small nowrap">{{ p.department }}</td>
+      <td class="num">{{ p.total_days|days }}</td><td class="num">{{ p.total_rate|inr }}</td><td class="num">{{ p.basic_earned|inr }}</td><td class="num">{{ p.vda_earned|inr }}</td>
+      <td class="num">{{ p.ot_actual|days }}{% if p.ot_actual %} <span class="muted">({{ p.ot_paid_hours|days }})</span>{% endif %}</td><td class="num">{{ p.ot_amount|inr }}</td>
+      <td class="num"><b>{{ p.gross|inr }}</b></td><td class="num">{{ p.pf|inr }}</td><td class="num">{{ p.esi|inr }}</td>
+      <td class="num">{{ (p.bus + p.advance_recovery + p.other_deduction)|inr }}</td><td class="num"><b>{{ p.net|inr }}</b></td></tr>
+    {% else %}<tr><td colspan="14"><div class="empty">No attendance for this month yet.</div></td></tr>{% endfor %}</tbody>
+    {% if rows %}<tfoot><tr class="grand"><td></td><td>Total ({{ t.count }})</td><td></td><td class="num">{{ t.total_days|days }}</td><td></td><td class="num">{{ t.basic_earned|inr }}</td><td class="num">{{ t.vda_earned|inr }}</td>
+      <td class="num">{{ t.ot_actual|days }} ({{ t.ot_paid_hours|days }})</td><td class="num">{{ t.ot_amount|inr }}</td><td class="num">{{ t.gross|inr }}</td><td class="num">{{ t.pf|inr }}</td><td class="num">{{ t.esi|inr }}</td>
+      <td class="num">{{ (t.bus + t.advance_recovery + t.other_deduction)|inr }}</td><td class="num">{{ t.net|inr }}</td></tr></tfoot>{% endif %}
+    </table></div>
+  </div>
+<dialog id="dlg-unlock"><form method="post" action="{{ url_for('payrun.unlock') }}">
+  <div class="card-head"><h2>Reopen {{ sel_month|monthlong }}</h2></div>
+  <div class="card-body"><p class="muted">The month will recalculate from current data. Reports and slips already given out may then differ. The reason is recorded in the change log.</p>
+  <div class="field"><label>Reason</label><input type="text" name="reason" required></div></div>
+  <div class="card-body btn-row" style="border-top:1px solid var(--line)"><button class="btn danger">Reopen</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form></dialog>
+{% endblock %}

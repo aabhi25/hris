@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block title %}Users{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Users</h1><div class="sub">Administrator: everything, including settings, reopening months and backups. Operator: day-to-day data entry and locking. Viewer: can look and print only.</div></div></div>
+<div class="split">
+<div class="card flush"><table class="data"><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th>New password</th><th></th></tr></thead><tbody>
+{% for u in users %}<tr><td class="code">{{ u.username }}</td><td>{{ u.full_name or '' }}</td>
+<td><form method="post" class="inline"><input type="hidden" name="action" value="role"><input type="hidden" name="uid" value="{{ u.id }}"><select name="role" onchange="this.form.submit()">{% for r in ['admin','operator','viewer'] %}<option {{ 'selected' if r == u.role }}>{{ r }}</option>{% endfor %}</select></form></td>
+<td>{% if u.active %}<span class="badge ok">Active</span>{% else %}<span class="badge grey">Disabled</span>{% endif %}</td>
+<td><form method="post" class="inline"><input type="hidden" name="action" value="password"><input type="hidden" name="uid" value="{{ u.id }}"><input type="password" name="password" placeholder="New password" style="width:150px"><button class="btn sm">Set</button></form></td>
+<td><form method="post"><input type="hidden" name="action" value="toggle"><input type="hidden" name="uid" value="{{ u.id }}"><button class="btn sm {{ 'danger' if u.active }}">{{ 'Disable' if u.active else 'Enable' }}</button></form></td></tr>{% endfor %}
+</tbody></table></div>
+<form method="post" class="card"><h2>Add a user</h2><input type="hidden" name="action" value="add">
+  <div class="field"><label>Username</label><input type="text" name="username"></div>
+  <div class="field" style="margin-top:10px"><label>Full name</label><input type="text" name="full_name"></div>
+  <div class="field" style="margin-top:10px"><label>Password (6+ characters)</label><input type="password" name="password"></div>
+  <div class="field" style="margin-top:10px"><label>Role</label><select name="role"><option>operator</option><option>viewer</option><option>admin</option></select></div>
+  <div class="form-actions" style="margin-top:14px"><button class="btn primary">Add user</button></div></form>
+</div>
+{% endblock %}

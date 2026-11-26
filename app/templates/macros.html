@@ -1,0 +1,59 @@
+{% macro field(name, label, value, kind='text', errors={}, required=False, options=None, hint=None, wide=False) %}
+<div class="field {{ 'wide' if wide or kind == 'textarea' }} {{ 'has-err' if errors.get(name) }}">
+  {% if kind == 'bool' %}
+  <label class="check"><input type="checkbox" name="{{ name }}" value="1" {{ 'checked' if value }}> {{ label }}</label>
+  {% else %}
+  <label for="f-{{ name }}">{{ label }}{% if required %} <span class="req">*</span>{% endif %}</label>
+  {% if kind == 'textarea' %}
+  <textarea id="f-{{ name }}" name="{{ name }}">{{ value or '' }}</textarea>
+  {% elif kind == 'select' %}
+  <select id="f-{{ name }}" name="{{ name }}">
+    <option value=""></option>
+    {% for o in options %}{% if o is string %}<option {{ 'selected' if o == value }}>{{ o }}</option>{% else %}<option value="{{ o[0] }}" {{ 'selected' if o[0]|string == value|string }}>{{ o[1] }}</option>{% endif %}{% endfor %}
+    {% if value and options and value not in options and value is string and options[0] is string %}<option selected>{{ value }}</option>{% endif %}
+  </select>
+  {% elif kind == 'date' %}
+  <input id="f-{{ name }}" type="date" name="{{ name }}" value="{{ value or '' }}">
+  {% elif kind == 'month' %}
+  <input id="f-{{ name }}" type="month" name="{{ name }}" value="{{ (value or '')[:7] }}">
+  {% else %}
+  <input id="f-{{ name }}" type="text" name="{{ name }}" value="{{ '' if value is none else value }}" {{ 'inputmode=numeric' if kind == 'number' }}>
+  {% endif %}
+  {% endif %}
+  {% if errors.get(name) %}<div class="err">{{ errors[name] }}</div>{% elif hint %}<div class="hint">{{ hint }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro dc(code) %}{% if code %}<span class="dc dc-{{ code }}">{{ code }}</span>{% endif %}{% endmacro %}
+
+{% macro check_list(checks) %}
+<ul class="checks">
+{% for c in checks %}
+  <li class="lvl-{{ c.level }}">
+    <details {{ 'open' if c.level == 'error' and c.count }}>
+      <summary>
+        {% if c.level == 'ok' %}{{ icon('check') }}{% elif c.level == 'error' %}{{ icon('alert') }}{% elif c.level == 'warning' %}{{ icon('alert') }}{% else %}{{ icon('info') }}{% endif %}
+        <span>{{ c.title }}</span>
+        {% if c.level == 'ok' %}<span class="badge ok">OK</span>{% elif c.level == 'error' %}<span class="badge err">{{ c.count }}</span>{% elif c.level == 'warning' %}<span class="badge warn">{{ c.count }}</span>{% else %}<span class="badge info">{{ c.count }}</span>{% endif %}
+      </summary>
+      {% if c.count %}
+      <div class="body">
+        <div class="muted">{{ c.hint }}</div>
+        <ul>
+        {% for it in c['items'][:40] %}
+          {% set wid = it.worker_id if it.worker_id is defined else it['worker_id'] %}
+          <li><a href="{{ url_for('workers.profile', wid=wid) }}">{{ it.name if it.name is defined else it['name'] }}</a>
+            <span class="mono muted">{{ it.code if it.code is defined else it['code'] }}</span>
+            {% if it['detail'] is defined %}<span class="muted">· {{ it['detail'] }}</span>{% endif %}
+            {% if it.client_present is defined and it.client_present is not none and c.level == 'info' %}<span class="muted">· client {{ it.client_present|days }} vs codes {{ it.calc_working|days }}</span>{% endif %}
+          </li>
+        {% endfor %}
+        {% if c.count > 40 %}<li class="muted">and {{ c.count - 40 }} more</li>{% endif %}
+        </ul>
+      </div>
+      {% endif %}
+    </details>
+  </li>
+{% endfor %}
+</ul>
+{% endmacro %}

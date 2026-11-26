@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block title %}Paste advances list{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('ledger.index') }}">{{ icon('arrow-left', 14) }} Advances</a></div>
+<div class="page-head"><div><h1>Paste a list of advances and deductions</h1>
+<div class="sub">One line per entry, columns in this order: {{ columns|join(' · ') }}</div></div></div>
+<form method="post" enctype="multipart/form-data" class="card">
+  <div class="field"><label>Upload a file (.xlsx or .csv)</label><input type="file" name="file" accept=".xlsx,.csv"></div>
+  <div class="field" style="margin-top:12px"><label>Or paste from Excel</label><textarea name="text" style="min-height:240px;font-family:var(--mono);font-size:12px"></textarea>
+  <div class="hint">Type words are understood: "Advance" = advance given, "Advance recovery", "Bus", "Fine", "Damage"; anything else is an other deduction. Wage month blank = month of the date.</div></div>
+  <div class="form-actions" style="margin-top:12px"><button class="btn primary">Read the list</button></div>
+</form>
+{% endblock %}

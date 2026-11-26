@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block title %}Search{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Search</h1><div class="sub">{{ results|length }} result(s) for "{{ q }}"</div></div></div>
+<div class="card flush"><div class="table-wrap"><table class="data">
+<thead><tr><th>Code</th><th>Name</th><th>Company</th><th>Department</th><th>UAN</th><th>Mobile</th><th>Status</th></tr></thead>
+<tbody>{% for w in results %}<tr data-href="{{ url_for('workers.profile', wid=w.id) }}">
+<td class="code">{{ w.code }}</td><td><a href="{{ url_for('workers.profile', wid=w.id) }}">{{ w.name }}</a></td><td>{{ w.client_name or '' }}</td>
+<td>{{ w.department or '' }}</td><td class="code">{{ w.uan or '' }}</td><td class="code">{{ w.mobile or '' }}</td>
+<td>{% if w.dol %}<span class="badge grey">Left</span>{% else %}<span class="badge ok">Working</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">No worker matches.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

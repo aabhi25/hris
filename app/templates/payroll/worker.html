@@ -1,0 +1,40 @@
+{% extends 'base.html' %}{% block title %}{{ p.name }} · {{ p.month|month }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('payrun.index') }}">{{ icon('arrow-left', 14) }} Payroll</a> / <a href="{{ url_for('workers.profile', wid=p.worker_id) }}">{{ p.name }}</a></div>
+<div class="page-head"><div><h1>How {{ p.name }}'s pay was worked out</h1><div class="sub">{{ p.month|monthlong }} · <span class="mono">{{ p.code }}</span> · {{ p.client_name }} {% if p.locked %}<span class="badge ok">{{ icon('lock', 13) }} Locked</span>{% endif %}</div></div>
+<div class="actions"><a class="btn" href="{{ url_for('reports.worker_slip', wid=p.worker_id, month=p.month) }}" target="_blank">{{ icon('printer', 16) }} Wage slip</a>
+<a class="btn" href="{{ url_for('attendance.edit', wid=p.worker_id, month=p.month) }}">Attendance</a></div></div>
+<div class="grid g2">
+  <div class="card"><h2>Days and rate</h2><table class="kv calc-steps">
+    <tr><th>Days worked<div class="formula">{% if p.client_present is not none %}client's Present total{% else %}P×{{ r.credit_p|days }} + HL×{{ r.credit_hl|days }} + HF×{{ r.credit_hf|days }} + OD×{{ r.credit_od|days }}{% endif %}</div></th><td class="num">{{ p.working_days|days }}</td></tr>
+    <tr><th>Paid leave (PL)</th><td class="num">{{ p.leave_days|days }}</td></tr>
+    <tr><th><b>Total paid days</b></th><td class="num"><b>{{ p.total_days|days }}</b> <span class="muted">of {{ p.days_in_month }}</span></td></tr>
+    <tr><th>Rate from {{ p.rate_from|month }}: Basic + VDA</th><td class="num">{{ p.basic_rate|inr }} + {{ p.vda_rate|inr }} = <b>{{ p.total_rate|inr }}</b></td></tr>
+    <tr><th>Day codes</th><td class="small">{% for k, v in p.day_counts.items() %}{{ k }} {{ v }}{{ ', ' if not loop.last }}{% endfor %}</td></tr>
+  </table></div>
+  <div class="card"><h2>Earnings</h2><table class="kv calc-steps">
+    <tr><th>Basic<div class="formula">{{ p.basic_rate|inr }} ÷ {{ r.basis_days|days }} × {{ p.total_days|days }}, rounded</div></th><td class="num">{{ p.basic_earned|inr }}</td></tr>
+    <tr><th>VDA<div class="formula">{{ p.vda_rate|inr }} ÷ {{ r.basis_days|days }} × {{ p.total_days|days }}, rounded</div></th><td class="num">{{ p.vda_earned|inr }}</td></tr>
+    <tr><th>OT paid hours<div class="formula">{{ p.ot_actual|days }} actual ÷ {{ r.ot_divisor|days }}, rounded up to {{ r.ot_step|days }}</div></th><td class="num">{{ p.ot_paid_hours|days }}</td></tr>
+    <tr><th>Production incentive (OT)<div class="formula">{{ p.total_rate|inr }} ÷ {{ r.basis_days|days }} ÷ {{ (8 / r.ot_multiple)|days }} × {{ p.ot_paid_hours|days }}, rounded</div></th><td class="num">{{ p.ot_amount|inr }}</td></tr>
+    <tr><th><b>Gross</b></th><td class="num"><b>{{ p.gross|inr }}</b></td></tr>
+  </table></div>
+  <div class="card"><h2>Deductions</h2><table class="kv calc-steps">
+    <tr><th>PF {{ r.epf_rate|pct }}<div class="formula">{% if p.pf_applicable %}on PF wages {{ p.pf_wages|inr }}{% if r.pf_cap %} capped at {{ r.pf_cap|inr }}{% endif %}{% else %}not applicable{% endif %}</div></th><td class="num">{{ p.pf|inr }}</td></tr>
+    <tr><th>ESI {{ r.esi_ee_rate|pct }}<div class="formula">{% if p.esi_applicable %}on gross {{ p.gross|inr }}, rounded up{% else %}not applicable{% endif %}</div></th><td class="num">{{ p.esi|inr }}</td></tr>
+    <tr><th>Bus deduction</th><td class="num">{{ p.bus|inr }}</td></tr>
+    <tr><th>Advance recovery</th><td class="num">{{ p.advance_recovery|inr }}</td></tr>
+    <tr><th>Fine / damage / other</th><td class="num">{{ p.other_deduction|inr }}</td></tr>
+    <tr><th><b>Total deductions</b></th><td class="num"><b>{{ p.total_deduction|inr }}</b></td></tr>
+    <tr><th><b>NET PAY</b></th><td class="num" style="font-size:18px"><b>Rs {{ p.net|inr }}</b></td></tr>
+  </table></div>
+  <div class="card"><h2>Employer contributions and returns</h2><table class="kv calc-steps">
+    <tr><th>EPS {{ r.eps_rate|pct }}<div class="formula">on {{ p.eps_wages|inr }} (ceiling {{ r.eps_ceiling|inr }})</div></th><td class="num">{{ p.eps|inr }}</td></tr>
+    <tr><th>Employer EPF share<div class="formula">PF − EPS</div></th><td class="num">{{ p.er_epf|inr }}</td></tr>
+    <tr><th>Employer ESI {{ r.esi_er_rate|pct }}</th><td class="num">{{ p.er_esi|inr }}</td></tr>
+    <tr><th>ECR EPF / EPS / EDLI wages</th><td class="num">{{ p.ecr_epf_wages|inr }} / {{ p.ecr_eps_wages|inr }} / {{ p.ecr_edli_wages|inr }}</td></tr>
+    <tr><th>NCP days</th><td class="num">{{ p.ncp_days|days }}</td></tr>
+    <tr><th>Advance: opening + given − recovered</th><td class="num">{{ p.advance_opening|inr }} + {{ p.advance_given|inr }} − {{ p.advance_recovery|inr }} = <b>{{ p.advance_closing|inr }}</b></td></tr>
+  </table></div>
+</div>
+{% endblock %}

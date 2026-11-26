@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% from 'macros.html' import field %}
+{% block title %}{{ c.name or 'Add client' }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('clients.index') }}">{{ icon('arrow-left', 14) }} Clients</a></div>
+<div class="page-head"><div><h1>{{ c.name or 'Add a client' }}</h1></div></div>
+<form method="post" class="card">
+{% for title, fs in fields %}<fieldset><legend>{{ title }}</legend><div class="form-grid">
+  {% for key, label, kind in fs %}
+    {% if kind == 'pct' %}{{ field(key, label, ('%g'|format(c.get(key) * 100)) if c.get(key) is not none else '', 'number', errors) }}
+    {% elif kind == 'bool' %}{{ field(key, label, c.get(key), 'bool', errors) }}
+    {% elif kind in ('int', 'money') %}{{ field(key, label, ('%g'|format(c.get(key))) if c.get(key) is not none else '', 'number', errors) }}
+    {% else %}{{ field(key, label, c.get(key), kind, errors, key in ('code', 'name')) }}{% endif %}
+  {% endfor %}
+</div></fieldset>{% endfor %}
+<p class="muted small">Same state code as your company = CGST + SGST; a different state = IGST.</p>
+<div class="form-actions">{% if can('operator') %}<button class="btn primary">Save client</button>{% endif %}<a class="btn" href="{{ url_for('clients.index') }}">Cancel</a></div>
+</form>
+{% endblock %}

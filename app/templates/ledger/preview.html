@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block title %}Preview{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Check before saving</h1><div class="sub">{{ m.known|length }} entr{{ 'y' if m.known|length == 1 else 'ies' }} ready · {{ m.unknown|length }} unknown code(s) · {{ m.locked|length }} in locked months · {{ ignored|length }} line(s) not understood</div></div>
+<div class="actions"><form method="post"><input type="hidden" name="token" value="{{ token }}"><button class="btn primary" {{ 'disabled' if not m.known }}>Save {{ m.known|length }}</button></form>
+<a class="btn" href="{{ url_for('ledger.import_page') }}">Start again</a></div></div>
+{% if m.unknown %}<div class="note err" style="margin-bottom:12px">Unknown codes (skipped): {% for r in m.unknown %}<span class="mono">{{ r.code }}</span>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+{% if ignored %}<div class="note" style="margin-bottom:12px"><ul class="problems">{% for i in ignored[:20] %}<li>Line {{ i.line }}: {{ i.reason }} <span class="muted">({{ i.text }})</span></li>{% endfor %}</ul></div>{% endif %}
+<div class="card flush"><table class="data"><thead><tr><th>Wage month</th><th>Date</th><th>Code</th><th>Worker</th><th>Type</th><th>Particulars</th><th class="num">Amount</th></tr></thead>
+<tbody>{% for r in m.known %}<tr><td>{{ r.wage_month|month }}</td><td>{{ r.entry_date|date }}</td><td class="code">{{ r.code }}</td><td>{{ r.worker_name }}</td><td>{{ r.entry_type }}</td><td>{{ r.particulars }}</td><td class="num">{{ r.amount|inr }}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

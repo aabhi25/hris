@@ -1,0 +1,26 @@
+[Unit]
+Description=KJS HRMS payroll app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kjs
+Group=kjs
+WorkingDirectory=@APP_DIR@
+Environment=KJS_DATA_DIR=@DATA_DIR@
+Environment=KJS_HTTPS=1
+Environment=TZ=Asia/Kolkata
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=@APP_DIR@/.venv/bin/python @APP_DIR@/run.py --host 127.0.0.1 --port @PORT@
+Restart=always
+RestartSec=3
+# Hardening: the app can write only to its data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=@DATA_DIR@
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First-time setup · KJS HRMS</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<body><div class="auth"><form class="card" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="brand-mark" style="margin-bottom:14px;color:#fff">KJS</div>
+  <h1>Welcome</h1><p class="muted">Create the administrator account. You can add other users later.</p>
+  {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}" style="margin-top:12px">{{ m }}</div>{% endfor %}{% endwith %}
+  <div class="field"><label>Setup code</label><input type="text" name="setup_code" autocomplete="off" autofocus>
+    <div class="hint">Shown at the end of the server setup. It stops anyone else creating the first account.</div></div>
+  <div class="field"><label>Your name</label><input type="text" name="full_name"></div>
+  <div class="field"><label>Username</label><input type="text" name="username" autocomplete="username"></div>
+  <div class="field"><label>Password (8+ characters, letters and numbers)</label><input type="password" name="password" autocomplete="new-password"></div>
+  <div class="field"><label>Repeat password</label><input type="password" name="password2" autocomplete="new-password"></div>
+  <div class="form-actions" style="margin-top:18px"><button class="btn primary" style="width:100%;justify-content:center">Create account</button></div>
+</form></div></body></html>

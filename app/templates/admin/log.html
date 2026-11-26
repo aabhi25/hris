@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block title %}Change log{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Change log</h1><div class="sub">Who changed what, and when (latest 500).</div></div>
+<div class="actions"><form method="get"><select name="entity" onchange="this.form.submit()"><option value="">Everything</option>{% for e in entities %}<option {{ 'selected' if e == entity }}>{{ e }}</option>{% endfor %}</select></form></div></div>
+<div class="card flush"><div class="table-wrap tall"><table class="data compact"><thead><tr><th>When</th><th>Who</th><th>Area</th><th>Record</th><th>Action</th><th>Details</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="nowrap">{{ r.ts }}</td><td>{{ r.username }}</td><td>{{ r.entity }}</td>
+<td>{% if r.entity == 'worker' and r.entity_id %}<a href="{{ url_for('workers.profile', wid=r.entity_id|int) }}">#{{ r.entity_id }}</a>{% else %}{{ r.entity_id or '' }}{% endif %}</td><td>{{ r.action }}</td>
+<td class="small">{% if r.details is mapping %}{% for k, v in r.details.items() %}{% if loop.index <= 8 %}<div><b>{{ k }}</b>: {% if v is sequence and v is not string and v|length == 2 %}<span class="muted">{{ v[0] if v[0] is not none else '(blank)' }}</span> → {{ v[1] if v[1] is not none else '(blank)' }}{% else %}{{ v|string|truncate(120) }}{% endif %}</div>{% endif %}{% endfor %}{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">Nothing yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

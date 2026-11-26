@@ -1,0 +1,25 @@
+{% extends 'base.html' %}{% block title %}Import {{ kinds[kind] }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('attendance.index') }}">{{ icon('arrow-left', 14) }} Attendance</a></div>
+<div class="page-head"><div><h1>Import the client's {{ kinds[kind]|lower }} sheet</h1>
+<div class="sub">Upload the file as received, or copy everything from it (Ctrl+A, Ctrl+C) and paste below. You will see a preview before anything is saved.</div></div>
+<div class="actions"><div class="seg">{% for k, l in kinds.items() %}<a href="{{ url_for('attendance.import_page', kind=k) }}" class="{{ 'on' if k == kind }}">{{ l }}</a>{% endfor %}</div></div></div>
+{% if ignored %}<div class="note warn" style="margin-bottom:14px"><b>Rows that could not be read:</b><ul class="problems">{% for i in ignored[:15] %}<li>Line {{ i.line }}: {{ i.reason }} <span class="muted">({{ i.text }})</span></li>{% endfor %}</ul></div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card">
+  <div class="grid g2">
+    <div class="field"><label>Upload file (.xlsx, .xls or .csv)</label><input type="file" name="file" accept=".xlsx,.xlsm,.xls,.csv"></div>
+    <div class="field"><label>Month (only if the sheet has no title line)</label><input type="month" name="month"><div class="hint">Normally read from "Monthly {{ 'Attendance' if kind == 'attendance' else 'Overtime' }} Report from : 1st Sep 2026 ..."</div></div>
+  </div>
+  <div class="field" style="margin-top:14px"><label>Or paste the sheet here</label>
+    <textarea name="text" style="min-height:260px;font-family:var(--mono);font-size:12px" placeholder="Monthly {{ 'Attendance' if kind == 'attendance' else 'Overtime' }} Report from : 1st Oct 2026 : To : 31st Oct 2026&#10;Sr.No	Code	Name	...">{{ text }}</textarea></div>
+  <div class="form-actions" style="margin-top:12px"><button class="btn primary">Read the sheet</button><a class="btn" href="{{ url_for('attendance.index') }}">Cancel</a></div>
+</form>
+<div class="card"><h3>How the sheet is read</h3>
+<ul class="problems muted">
+  <li>The month comes from the title line. Several months can be in one paste.</li>
+  {% if kind == 'attendance' %}<li>Worker rows are those with an employee code in the second column. Day codes start in the fourth column (P, A, WO, HL, HF, PL, OD).</li>
+  <li>If the sheet has a "Present" column, its total is what gets paid; otherwise days are counted from the codes.</li>
+  {% else %}<li>Type the client's actual OT hours. Paid hours are worked out by the OT rule in Settings.</li>{% endif %}
+  <li>Importing a month again replaces that month's rows for the same workers. Locked months are never changed.</li>
+</ul></div>
+{% endblock %}

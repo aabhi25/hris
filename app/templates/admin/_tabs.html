@@ -1,0 +1,6 @@
+<nav class="tabs" style="margin-top:0">
+  <a href="{{ url_for('admin.settings') }}" class="{{ 'on' if request.endpoint == 'admin.settings' }}">Company and invoice</a>
+  <a href="{{ url_for('admin.rates') }}" class="{{ 'on' if request.endpoint == 'admin.rates' }}">Rates and payroll rules</a>
+  <a href="{{ url_for('admin.lists') }}" class="{{ 'on' if request.endpoint == 'admin.lists' }}">Designations and departments</a>
+  <a href="{{ url_for('admin.import_workbook') }}" class="{{ 'on' if request.endpoint == 'admin.import_workbook' }}">Import workbook</a>
+</nav>

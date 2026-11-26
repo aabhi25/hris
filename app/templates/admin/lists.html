@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block title %}Lists{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1></div></div>
+{% include 'admin/_tabs.html' %}
+<div class="grid g2">
+{% for kind, title in [('designation', 'Designations (skill category)'), ('department', 'Departments')] %}
+<div class="card flush"><div class="card-head"><h2>{{ title }}</h2></div>
+<table class="data"><tbody>{% for n in data[kind] %}<tr><td>{{ n }}</td><td class="right"><form method="post" data-confirm="Remove {{ n }} from the list? Workers keep their current value."><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="name" value="{{ n }}"><button class="btn ghost sm" name="remove" value="1">{{ icon('trash', 14) }}</button></form></td></tr>{% endfor %}</tbody></table>
+<form method="post" class="card-body inline"><input type="hidden" name="kind" value="{{ kind }}"><input type="text" name="name" placeholder="Add new" style="width:240px"><button class="btn">Add</button></form></div>
+{% endfor %}
+</div>
+{% endblock %}

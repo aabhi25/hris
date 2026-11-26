@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block title %}Import complete{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Workbook imported</h1></div><div class="actions"><a class="btn primary" href="{{ url_for('core.home') }}">Go to Home</a></div></div>
+<div class="card" style="max-width:820px"><table class="kv">
+  <tr><th>Clients</th><td>{{ report.clients }}</td></tr>
+  <tr><th>Workers</th><td>{{ report.workers }}</td></tr>
+  <tr><th>Wage rate changes</th><td>{{ report.rate_changes }}{% if report.rate_changes_skipped %} <span class="muted">({{ report.rate_changes_skipped|length }} skipped: {{ report.rate_changes_skipped|join(', ') }})</span>{% endif %}</td></tr>
+  <tr><th>Attendance rows</th><td>{{ report.attendance.saved }} ({% for m, n in report.attendance.months.items() %}{{ m|month }}: {{ n }}{{ ', ' if not loop.last }}{% endfor %})</td></tr>
+  <tr><th>OT rows</th><td>{{ report.overtime.saved }}</td></tr>
+  <tr><th>Advances and deductions</th><td>{{ report.ledger.saved }}</td></tr>
+  <tr><th>Invoices</th><td>{{ report.invoices }}</td></tr>
+  {% for k in ('attendance', 'overtime', 'ledger') %}{% if report[k].unknown %}<tr><th>{{ k|capitalize }}: unknown codes</th><td class="mono">{{ report[k].unknown|join(', ') }}</td></tr>{% endif %}{% endfor %}
+</table></div>
+{% endblock %}

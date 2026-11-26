@@ -1,0 +1,38 @@
+{% extends 'base.html' %}{% block title %}Invoice {{ client.name }} {{ month|month }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('billing.index') }}">{{ icon('arrow-left', 14) }} Billing</a></div>
+<div class="page-head"><div><h1>Invoice · {{ client.name }} · {{ month|monthlong }}</h1><div class="sub">{{ bill.qty }} workers · {{ bill.mandays|days }} man-days</div></div>
+<div class="actions"><a class="btn primary" href="{{ url_for('billing.invoice_file', cid=client.id, month=month) }}" target="_blank">{{ icon('printer', 16) }} Invoice PDF</a></div></div>
+{% for w in warnings %}<div class="note warn" style="margin-bottom:10px">{{ w }}</div>{% endfor %}
+<div class="split">
+  <div class="card"><h2>Amounts</h2><table class="kv">
+    <tr><th>Basic</th><td class="num">{{ bill.basic|inr }}</td></tr>
+    <tr><th>VDA</th><td class="num">{{ bill.vda|inr }}</td></tr>
+    <tr><th>Production incentive (OT, {{ bill.ot_hours|days }} paid hrs)</th><td class="num">{{ bill.ot_amount|inr }}</td></tr>
+    <tr><th><b>Total wages</b></th><td class="num"><b>{{ bill.wages|inr }}</b></td></tr>
+    <tr><th>EPF on wages @ {{ bill.epf_rate|pct }}</th><td class="num">{{ bill.epf|inr }}</td></tr>
+    <tr><th>ESIC on total wages @ {{ bill.esic_rate|pct }}</th><td class="num">{{ bill.esic|inr }}</td></tr>
+    <tr><th>Service charges (Rs {{ bill.service_rate|inr }} per person per month)</th><td class="num">{{ bill.service|inr }}</td></tr>
+    <tr><th><b>Taxable value</b></th><td class="num"><b>{{ bill.taxable|inr }}</b></td></tr>
+    {% if bill.same_state %}<tr><th>CGST @ {{ (bill.gst_rate / 2)|pct }}</th><td class="num">{{ bill.cgst|inr }}</td></tr><tr><th>SGST @ {{ (bill.gst_rate / 2)|pct }}</th><td class="num">{{ bill.sgst|inr }}</td></tr>
+    {% else %}<tr><th>IGST @ {{ bill.gst_rate|pct }}</th><td class="num">{{ bill.igst|inr }}</td></tr>{% endif %}
+    <tr><th><b>Invoice total (rounded)</b></th><td class="num" style="font-size:18px"><b>Rs {{ bill.total|inr }}</b></td></tr>
+    <tr><th colspan="2" class="small">{{ bill.total|words }}</th></tr>
+  </table></div>
+  <form class="card" method="post"><h2>Invoice details and payment</h2>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field"><label>Invoice no.</label><input type="text" name="invoice_no" value="{{ inv.invoice_no or '' }}" placeholder="{{ suggest }}">{% if not inv.invoice_no %}<div class="hint">Next number: <a href="#" onclick="this.closest('.field').querySelector('input').value='{{ suggest }}';return false">{{ suggest }}</a></div>{% endif %}</div>
+      <div class="field"><label>Invoice date</label><input type="date" name="invoice_date" value="{{ inv.invoice_date or default_date }}"></div>
+      <div class="field"><label>PO no.</label><input type="text" name="po_no" value="{{ inv.po_no or client.default_po or '' }}"></div>
+      <div class="field"><label>PO date</label><input type="date" name="po_date" value="{{ inv.po_date or '' }}"></div>
+      <div class="field"><label>Status</label><select name="status">{% for s in statuses %}<option {{ 'selected' if s == (inv.status or 'Draft') }}>{{ s }}</option>{% endfor %}</select></div>
+      <div class="field"><label>TDS / other deduction by client</label><input type="text" name="tds" value="{{ inv.tds|inr if inv.tds else '' }}"></div>
+      <div class="field"><label>Payment date</label><input type="date" name="payment_date" value="{{ inv.payment_date or '' }}"></div>
+      <div class="field"><label>Amount received</label><input type="text" name="amount_received" value="{{ inv.amount_received|inr if inv.amount_received else '' }}"></div>
+    </div>
+    {% if inv.invoice_no %}<table class="kv" style="margin-top:14px"><tr><th>Net receivable (total − TDS)</th><td class="num">{{ (bill.total - (inv.tds or 0))|inr }}</td></tr>
+      <tr><th>Outstanding</th><td class="num"><b>{{ (bill.total - (inv.tds or 0) - (inv.amount_received or 0))|inr }}</b></td></tr></table>{% endif %}
+    {% if can('operator') %}<div class="form-actions" style="margin-top:14px"><button class="btn primary">Save</button></div>{% endif %}
+  </form>
+</div>
+{% endblock %}

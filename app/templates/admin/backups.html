@@ -1,0 +1,29 @@
+{% extends 'base.html' %}{% block title %}Backups{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Backups</h1><div class="sub">The server saves a copy of all data every day and keeps the last {{ keep }}. AWS also takes a daily snapshot of the whole server.</div></div>
+<div class="actions"><form method="post"><input type="hidden" name="action" value="now"><button class="btn primary">{{ icon('download', 16) }} Back up now</button></form></div></div>
+<div class="note warn" style="margin-bottom:16px"><b>Keep a copy away from AWS too.</b> Once a week, download the newest backup below, and the worker documents, and save them to an external disk or your Google Drive / OneDrive. If the server or the AWS account were ever lost, these copies bring everything back.
+<div class="btn-row" style="margin-top:8px"><a class="btn sm" href="{{ url_for('admin.download_backup', name=files[0].name) if files else '#' }}">{{ icon('download', 14) }} Newest data backup</a><a class="btn sm" href="{{ url_for('admin.documents_zip') }}">{{ icon('download', 14) }} All worker documents (.zip)</a></div></div>
+<div class="split">
+<div class="card flush"><div class="card-head"><h2>Saved on the server</h2></div>
+<table class="data"><thead><tr><th>File</th><th class="num">Size</th><th></th></tr></thead><tbody>
+{% for f in files %}<tr><td class="code">{{ f.name }}</td><td class="num">{{ (f.stat().st_size / 1024)|round|int }} KB</td>
+<td class="nowrap"><a class="btn sm {{ 'primary' if loop.first }}" href="{{ url_for('admin.download_backup', name=f.name) }}">Download</a>
+<button class="btn sm danger" data-open="dlg-r{{ loop.index }}">Restore</button>
+<dialog id="dlg-r{{ loop.index }}"><form method="post"><input type="hidden" name="action" value="restore"><input type="hidden" name="name" value="{{ f.name }}">
+<div class="card-head"><h2>Restore {{ f.name }}?</h2></div><div class="card-body"><p>All current data will be replaced with this backup. A backup of the current data is saved first.</p>
+<div class="field"><label>Type RESTORE to confirm</label><input type="text" name="confirm"></div></div>
+<div class="card-body btn-row" style="border-top:1px solid var(--line)"><button class="btn danger">Restore</button><button type="button" class="btn" data-close>Cancel</button></div></form></dialog></td></tr>
+{% else %}<tr><td colspan="3" class="empty">No backups yet.</td></tr>{% endfor %}</tbody></table></div>
+<div>
+<form method="post" enctype="multipart/form-data" class="card"><h2>Restore from a downloaded backup</h2><input type="hidden" name="action" value="upload">
+  <p class="muted small">Use this to bring back a copy you saved on your computer, or to move the data to a new server.</p>
+  <div class="field"><label>Backup file (.db)</label><input type="file" name="file" accept=".db"></div>
+  <div class="field" style="margin-top:10px"><label>Type RESTORE to confirm</label><input type="text" name="confirm"></div>
+  <div class="form-actions" style="margin-top:12px"><button class="btn danger">{{ icon('upload', 16) }} Restore</button></div>
+</form>
+<form method="post" class="card"><h2>Copies to keep on the server</h2><input type="hidden" name="action" value="keep">
+  <div class="inline"><input type="text" name="backup_keep" value="{{ keep }}" style="width:90px"><button class="btn">Save</button></div>
+</form>
+</div></div>
+{% endblock %}

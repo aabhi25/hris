@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block title %}GST summary{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('billing.index') }}">{{ icon('arrow-left', 14) }} Billing</a></div>
+<div class="page-head"><div><h1>GST summary · FY {{ fy }}</h1><div class="sub">Invoices that have a number (cancelled ones excluded).</div></div>
+<div class="actions"><a class="btn" href="{{ url_for('billing.gst', format='xlsx') }}">{{ icon('download', 16) }} Excel</a></div></div>
+<div class="card flush"><table class="data"><thead><tr><th>Month</th><th class="num">Invoices</th><th class="num">Taxable</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">IGST</th><th class="num">Total GST</th><th class="num">Invoice total</th><th class="num">TDS</th><th class="num">Received</th><th class="num">Outstanding</th></tr></thead>
+<tbody>{% set ns = namespace(t=0, g=0, tot=0, r=0, o=0) %}{% for a in summary %}<tr><td>{{ a.month|month }}</td><td class="num">{{ a.invoices or '' }}</td><td class="num">{{ a.taxable|inr if a.invoices }}</td><td class="num">{{ a.cgst|inr if a.invoices }}</td><td class="num">{{ a.sgst|inr if a.invoices }}</td><td class="num">{{ a.igst|inr if a.invoices }}</td><td class="num">{{ a.gst|inr if a.invoices }}</td><td class="num"><b>{{ a.total|inr if a.invoices }}</b></td><td class="num">{{ a.tds|inr if a.invoices }}</td><td class="num">{{ a.received|inr if a.invoices }}</td><td class="num">{{ a.outstanding|inr if a.invoices }}</td></tr>
+{% set ns.t = ns.t + a.taxable %}{% set ns.g = ns.g + a.gst %}{% set ns.tot = ns.tot + a.total %}{% set ns.r = ns.r + a.received %}{% set ns.o = ns.o + a.outstanding %}{% endfor %}
+<tr class="grand"><td>Total</td><td></td><td class="num">{{ ns.t|inr }}</td><td></td><td></td><td></td><td class="num">{{ ns.g|inr }}</td><td class="num">{{ ns.tot|inr }}</td><td></td><td class="num">{{ ns.r|inr }}</td><td class="num">{{ ns.o|inr }}</td></tr></tbody></table></div>
+{% endblock %}

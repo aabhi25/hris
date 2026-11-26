@@ -1,0 +1,341 @@
+"""Workers: list, profile, add / edit, wage rates, leaving, documents."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import secrets
+from pathlib import Path
+
+from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for)
+from werkzeug.utils import secure_filename
+
+from ..db import get_db, audit, diff
+from ..payroll import worker_history, worker_month_locked
+from ..services import current_rate, advance_balance
+from ..util import iso, month_start, parse_date
+from ..validation import worker_problems
+from . import require, selected, form_value, form_float
+
+bp = Blueprint("workers", __name__, url_prefix="/workers")
+
+SECTIONS = [
+    ("Personal", [
+        ("code", "Employee code", "text", True), ("name", "Full name", "text", True),
+        ("father_name", "Father / husband name", "text", True), ("gender", "Gender", "gender", True),
+        ("dob", "Date of birth", "date", True), ("mobile", "Mobile", "text", True),
+        ("aadhaar", "Aadhaar", "text", True), ("pan", "PAN", "text", False),
+        ("permanent_address", "Permanent address", "textarea", False),
+        ("local_address", "Local address", "textarea", False),
+        ("identification_marks", "Identification marks", "text", False),
+    ]),
+    ("Employment", [
+        ("client_id", "Company / client", "client", True), ("department", "Department", "department", True),
+        ("designation", "Designation", "designation", True), ("doj", "Date of joining", "date", True),
+        ("register_sr", "Sr. no. in Form XVII", "int", False),
+        ("client_name_alias", "Name as printed by client", "text", False),
+        ("client_dept_name", "Department as printed by client", "department", False),
+    ]),
+    ("Statutory and bank", [
+        ("pf_applicable", "PF applicable", "bool", False), ("uan", "UAN (12 digits)", "text", False),
+        ("esi_applicable", "ESI applicable", "bool", False), ("esic_ip", "ESIC IP number (10 digits)", "text", False),
+        ("bank_account", "Bank account number", "text", True), ("ifsc", "IFSC", "text", True),
+    ]),
+]
+FIELDS = [f for _, fs in SECTIONS for f in fs]
+DOC_TYPES = [("aadhaar_front", "Aadhaar (front)"), ("aadhaar_back", "Aadhaar (back)"), ("pan", "PAN card"),
+             ("marksheet", "Marksheet"), ("photo", "Photo"), ("passbook", "Bank passbook"), ("other", "Other")]
+
+
+def _lookups(con, kind):
+    return [r["name"] for r in con.execute("SELECT name FROM lookups WHERE kind = ? ORDER BY sort, name", (kind,))]
+
+
+def _status(w, month_end_iso=None):
+    if w["dol"]:
+        return "Left"
+    return "Working"
+
+
+def get_worker(con, wid):
+    w = con.execute("SELECT w.*, c.name client_name, c.code client_code FROM workers w "
+                    "LEFT JOIN clients c ON c.id = w.client_id WHERE w.id = ?", (wid,)).fetchone()
+    if not w:
+        abort(404)
+    return dict(w)
+
+
+@bp.route("/")
+def index():
+    con = get_db()
+    month, cid = selected()
+    q = (request.args.get("q") or "").strip()
+    status = request.args.get("status", "working")
+    client_filter = request.args.get("client", str(cid) if cid else "all")
+    sql = ("SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id WHERE 1=1")
+    p = []
+    if client_filter and client_filter != "all":
+        sql += " AND w.client_id = ?"
+        p.append(int(client_filter))
+    if q:
+        sql += " AND (w.code LIKE ? OR w.name LIKE ? OR w.uan LIKE ? OR w.mobile LIKE ? OR w.department LIKE ?)"
+        p += [f"%{q}%"] * 5
+    if status == "working":
+        sql += " AND (w.dol IS NULL OR w.dol = '')"
+    elif status == "left":
+        sql += " AND w.dol IS NOT NULL AND w.dol <> ''"
+    rows = []
+    counts = {"fix": 0}
+    for w in con.execute(sql + " ORDER BY COALESCE(w.register_sr, 99999), w.name", p):
+        w = dict(w)
+        probs = worker_problems(con, w)
+        w["fix"] = probs["fix"]
+        w["confirm"] = probs["confirm"]
+        r = current_rate(con, w["id"], month)
+        w["rate"] = (r["basic"] + r["vda"]) if r else None
+        if probs["fix"]:
+            counts["fix"] += 1
+        if status == "fix" and not probs["fix"]:
+            continue
+        rows.append(w)
+    return render_template("workers/index.html", rows=rows, q=q, status=status, client_filter=client_filter,
+                           counts=counts)
+
+
+@bp.route("/<int:wid>")
+def profile(wid):
+    con = get_db()
+    w = get_worker(con, wid)
+    probs = worker_problems(con, w)
+    rates = con.execute("SELECT * FROM wage_rates WHERE worker_id = ? ORDER BY effective_from DESC", (wid,)).fetchall()
+    history = worker_history(con, wid)
+    ledger = con.execute("SELECT * FROM ledger WHERE worker_id = ? ORDER BY wage_month DESC, id DESC", (wid,)).fetchall()
+    docs = con.execute("SELECT * FROM worker_documents WHERE worker_id = ? ORDER BY uploaded_at DESC", (wid,)).fetchall()
+    log = con.execute("SELECT * FROM audit_log WHERE entity = 'worker' AND entity_id = ? ORDER BY id DESC LIMIT 100",
+                      (str(wid),)).fetchall()
+    log = [dict(r, details=json.loads(r["details"]) if r["details"] else None) for r in log]
+    month, _ = selected()
+    rate = current_rate(con, wid, month)
+    latest = current_rate(con, wid)
+    have_docs = {d["doc_type"] for d in docs}
+    return render_template("workers/profile.html", w=w, probs=probs, rates=rates, history=history,
+                           ledger=ledger, docs=docs, log=log, rate=rate, latest=latest,
+                           balance=advance_balance(con, wid), doc_types=DOC_TYPES, have_docs=have_docs,
+                           tab=request.args.get("tab", "overview"), today=dt.date.today().isoformat())
+
+
+def _read_form(con):
+    data = {}
+    for key, _label, kind, _req in FIELDS:
+        if kind == "bool":
+            data[key] = 1 if request.form.get(key) else 0
+        elif kind == "date":
+            data[key] = iso(form_value(key))
+        elif kind in ("int", "client"):
+            v = form_value(key)
+            data[key] = int(v) if v and v.isdigit() else None
+        else:
+            v = form_value(key)
+            data[key] = v.upper() if key in ("ifsc", "pan") and v else v
+    data["code"] = (data["code"] or "").replace(" ", "")
+    for k in ("uan", "esic_ip", "bank_account", "aadhaar", "mobile"):
+        if data.get(k):
+            data[k] = data[k].replace(" ", "")
+    return data
+
+
+def _form_ctx(con, w, errors=None, is_new=False):
+    return dict(w=w, sections=SECTIONS, errors=errors or {}, is_new=is_new,
+                clients=con.execute("SELECT id, name FROM clients ORDER BY sort, id").fetchall(),
+                departments=_lookups(con, "department"), designations=_lookups(con, "designation"))
+
+
+@bp.route("/new", methods=["GET", "POST"])
+@require("operator")
+def new():
+    con = get_db()
+    month, cid = selected()
+    if request.method == "POST":
+        data = _read_form(con)
+        hard = _hard_errors(con, data)
+        basic, vda = form_float("basic"), form_float("vda", 0)
+        eff = form_value("rate_from")
+        if basic is None or basic <= 0:
+            hard["basic"] = "Basic wage is required"
+        if not hard:
+            cols = list(data)
+            cur = con.execute(f"INSERT INTO workers({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                              [data[c] for c in cols])
+            wid = cur.lastrowid
+            if data.get("register_sr") is None:
+                con.execute("UPDATE workers SET register_sr = (SELECT COALESCE(MAX(register_sr),0)+1 FROM workers) "
+                            "WHERE id = ?", (wid,))
+            rate_from = month_start(parse_date(eff) or parse_date(data.get("doj")) or dt.date.today())
+            con.execute("INSERT INTO wage_rates(worker_id, effective_from, basic, vda, remarks) VALUES (?,?,?,?,?)",
+                        (wid, rate_from, basic, vda or 0, "Joining rate"))
+            audit(con, "worker", wid, "create", {k: v for k, v in data.items() if v not in (None, "")})
+            con.commit()
+            probs = worker_problems(con, get_worker(con, wid))
+            if probs["fix"]:
+                flash(f"Worker added. Still to complete: {'; '.join(probs['fix'])}.", "warn")
+            else:
+                flash("Worker added.", "ok")
+            return redirect(url_for("workers.profile", wid=wid))
+        flash("Please correct the highlighted fields.", "error")
+        ctx = _form_ctx(con, {**data, "basic": basic, "vda": vda, "rate_from": eff}, hard, True)
+        return render_template("workers/form.html", **ctx)
+    w = {"client_id": cid, "pf_applicable": 1, "esi_applicable": 1, "doj": dt.date.today().isoformat(),
+         "rate_from": month}
+    return render_template("workers/form.html", **_form_ctx(con, w, None, True))
+
+
+def _hard_errors(con, data, wid=0):
+    """Errors that stop saving. Everything else is saved and shown as 'to fix'."""
+    e = {}
+    if not data.get("code") or not data["code"].isdigit() or len(data["code"]) < 6:
+        e["code"] = "Code must be a number of 6 or more digits"
+    elif con.execute("SELECT 1 FROM workers WHERE code = ? AND id <> ?", (data["code"], wid)).fetchone():
+        e["code"] = "Another worker already has this code"
+    if not data.get("name"):
+        e["name"] = "Name is required"
+    if not data.get("client_id"):
+        e["client_id"] = "Choose the company"
+    return e
+
+
+@bp.route("/<int:wid>/edit", methods=["GET", "POST"])
+@require("operator")
+def edit(wid):
+    con = get_db()
+    w = get_worker(con, wid)
+    if request.method == "POST":
+        data = _read_form(con)
+        hard = _hard_errors(con, data, wid)
+        if not hard:
+            changes = diff(w, data)
+            if changes:
+                sets = ", ".join(f"{k} = ?" for k in data)
+                con.execute(f"UPDATE workers SET {sets}, updated_at = datetime('now','localtime') WHERE id = ?",
+                            list(data.values()) + [wid])
+                audit(con, "worker", wid, "update", changes)
+                con.commit()
+                flash("Changes saved.", "ok")
+            else:
+                flash("Nothing changed.", "info")
+            return redirect(url_for("workers.profile", wid=wid))
+        flash("Please correct the highlighted fields.", "error")
+        return render_template("workers/form.html", **_form_ctx(con, {**w, **data}, hard))
+    errors = worker_problems(con, w)["fields"]
+    return render_template("workers/form.html", **_form_ctx(con, w, errors))
+
+
+@bp.route("/<int:wid>/rate", methods=["POST"])
+@require("operator")
+def add_rate(wid):
+    con = get_db()
+    get_worker(con, wid)
+    eff = parse_date(form_value("effective_from"))
+    basic, vda = form_float("basic"), form_float("vda", 0)
+    if not eff or basic is None or basic <= 0:
+        flash("Enter the month it applies from and the new Basic.", "error")
+        return redirect(url_for("workers.profile", wid=wid, tab="pay"))
+    month = month_start(eff)
+    if worker_month_locked(con, wid, month):
+        flash(f"Note: the payroll for {month[:7]} is already locked, so it keeps the old rate.", "warn")
+    con.execute("INSERT INTO wage_rates(worker_id, effective_from, basic, vda, remarks) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(worker_id, effective_from) DO UPDATE SET basic = excluded.basic, vda = excluded.vda, "
+                "remarks = excluded.remarks", (wid, month, basic, vda or 0, form_value("remarks") or "Rate change"))
+    audit(con, "worker", wid, "rate", {"from": month, "basic": basic, "vda": vda})
+    con.commit()
+    flash("Wage rate saved.", "ok")
+    return redirect(url_for("workers.profile", wid=wid, tab="pay"))
+
+
+@bp.route("/<int:wid>/rate/<int:rid>/delete", methods=["POST"])
+@require("operator")
+def delete_rate(wid, rid):
+    con = get_db()
+    r = con.execute("SELECT * FROM wage_rates WHERE id = ? AND worker_id = ?", (rid, wid)).fetchone()
+    if r:
+        if con.execute("SELECT COUNT(*) n FROM wage_rates WHERE worker_id = ?", (wid,)).fetchone()["n"] <= 1:
+            flash("A worker must keep at least one wage rate.", "error")
+        else:
+            con.execute("DELETE FROM wage_rates WHERE id = ?", (rid,))
+            audit(con, "worker", wid, "rate_delete", dict(r))
+            con.commit()
+            flash("Wage rate removed.", "ok")
+    return redirect(url_for("workers.profile", wid=wid, tab="pay"))
+
+
+@bp.route("/<int:wid>/leave", methods=["POST"])
+@require("operator")
+def leave(wid):
+    con = get_db()
+    get_worker(con, wid)
+    if request.form.get("undo"):
+        con.execute("UPDATE workers SET dol = NULL, leaving_reason = NULL WHERE id = ?", (wid,))
+        audit(con, "worker", wid, "rejoin")
+        flash("Leaving date cleared: the worker is working again.", "ok")
+    else:
+        dol = iso(form_value("dol"))
+        if not dol:
+            flash("Enter the date of leaving.", "error")
+            return redirect(url_for("workers.profile", wid=wid))
+        con.execute("UPDATE workers SET dol = ?, leaving_reason = ? WHERE id = ?",
+                    (dol, form_value("reason"), wid))
+        audit(con, "worker", wid, "leave", {"dol": dol, "reason": form_value("reason")})
+        flash("Marked as left. The service certificate is ready under Documents.", "ok")
+    con.commit()
+    return redirect(url_for("workers.profile", wid=wid))
+
+
+@bp.route("/<int:wid>/documents", methods=["POST"])
+@require("operator")
+def upload_doc(wid):
+    con = get_db()
+    get_worker(con, wid)
+    f = request.files.get("file")
+    doc_type = request.form.get("doc_type") or "other"
+    if not f or not f.filename:
+        flash("Choose a file to upload.", "error")
+        return redirect(url_for("workers.profile", wid=wid, tab="documents"))
+    ext = Path(secure_filename(f.filename)).suffix.lower()
+    if ext not in (".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".doc", ".docx"):
+        flash("Upload a PDF or an image file.", "error")
+        return redirect(url_for("workers.profile", wid=wid, tab="documents"))
+    folder = Path(current_app.config["DOCS_DIR"]) / str(wid)
+    folder.mkdir(parents=True, exist_ok=True)
+    stored = f"{doc_type}_{secrets.token_hex(4)}{ext}"
+    f.save(folder / stored)
+    con.execute("INSERT INTO worker_documents(worker_id, doc_type, filename, original_name) VALUES (?,?,?,?)",
+                (wid, doc_type, stored, f.filename))
+    audit(con, "worker", wid, "document", {"type": doc_type, "file": f.filename})
+    con.commit()
+    flash("Document uploaded.", "ok")
+    return redirect(url_for("workers.profile", wid=wid, tab="documents"))
+
+
+@bp.route("/<int:wid>/documents/<int:did>")
+def get_doc(wid, did):
+    con = get_db()
+    d = con.execute("SELECT * FROM worker_documents WHERE id = ? AND worker_id = ?", (did, wid)).fetchone()
+    if not d or not d["filename"]:
+        abort(404)
+    path = Path(current_app.config["DOCS_DIR"]) / str(wid) / d["filename"]
+    if not path.exists():
+        abort(404)
+    return send_file(path, download_name=d["original_name"] or d["filename"])
+
+
+@bp.route("/<int:wid>/documents/<int:did>/delete", methods=["POST"])
+@require("operator")
+def delete_doc(wid, did):
+    con = get_db()
+    d = con.execute("SELECT * FROM worker_documents WHERE id = ? AND worker_id = ?", (did, wid)).fetchone()
+    if d:
+        if d["filename"]:
+            (Path(current_app.config["DOCS_DIR"]) / str(wid) / d["filename"]).unlink(missing_ok=True)
+        con.execute("DELETE FROM worker_documents WHERE id = ?", (did,))
+        audit(con, "worker", wid, "document_delete", {"type": d["doc_type"], "file": d["original_name"]})
+        con.commit()
+        flash("Document removed.", "ok")
+    return redirect(url_for("workers.profile", wid=wid, tab="documents"))

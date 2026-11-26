@@ -1,0 +1,32 @@
+{% extends 'base.html' %}{% block title %}Advances and deductions{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Advances &amp; deductions</h1>
+<div class="sub">Advances given and recovered, bus deduction, fines and other deductions{% if scope == 'month' %} for {{ sel_month|monthlong }}{% endif %}.</div></div>
+<div class="actions"><div class="seg"><a href="{{ url_for('ledger.index', scope='month') }}" class="{{ 'on' if scope == 'month' }}">This month</a><a href="{{ url_for('ledger.index', scope='all') }}" class="{{ 'on' if scope == 'all' }}">All months</a></div>
+{% if can('operator') %}<a class="btn" href="{{ url_for('ledger.import_page') }}">{{ icon('upload', 16) }} Paste a list</a>
+<button class="btn primary" data-open="dlg-add">{{ icon('plus', 16) }} Add entry</button>{% endif %}</div></div>
+{% if sums %}<div class="kpis">{% for k, v in sums.items() %}<div class="kpi"><div class="k">{{ k }}</div><div class="v"><small>Rs</small> {{ v|inr }}</div></div>{% endfor %}</div>{% endif %}
+<div class="card flush"><div class="table-wrap tall"><table class="data">
+<thead><tr><th>Wage month</th><th>Date</th><th>Code</th><th>Name</th><th>Type</th><th>Form</th><th>Particulars</th><th class="num">Amount</th><th></th></tr></thead>
+<tbody>{% for r in rows %}<tr>
+<td class="nowrap">{{ r.wage_month|month }}</td><td class="nowrap">{{ r.entry_date|date }}</td><td class="code">{{ r.code }}</td>
+<td><a href="{{ url_for('workers.profile', wid=r.worker_id, tab='advances') }}">{{ r.name }}</a></td><td>{{ r.entry_type }}</td>
+<td class="small muted">{{ form_ref.get(r.entry_type, '') }}</td><td>{{ r.particulars or '' }}</td><td class="num">{{ r.amount|inr }}</td>
+<td>{% if can('operator') %}<form method="post" action="{{ url_for('ledger.delete', lid=r.id) }}" data-confirm="Remove this entry?"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn ghost sm">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="9"><div class="empty">{{ icon('wallet', 28) }}<div>No entries. If there were no fines or deductions, the registers print a NIL entry.</div></div></td></tr>{% endfor %}</tbody></table></div></div>
+<dialog id="dlg-add" style="width:min(620px,94vw)"><form method="post" action="{{ url_for('ledger.add') }}">
+  <div class="card-head"><h2>Add an entry</h2></div>
+  <div class="card-body"><div class="form-grid" style="grid-template-columns:1fr 1fr">
+    <div class="field"><label>Employee code</label><input type="text" name="code" required></div>
+    <div class="field"><label>Type</label><select name="entry_type">{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Amount (Rs)</label><input type="text" name="amount" required></div>
+    <div class="field"><label>Date</label><input type="date" name="entry_date" value="{{ today }}"></div>
+    <div class="field"><label>Deduct from wages of</label><input type="month" name="wage_month" value="{{ sel_month[:7] }}"></div>
+    <div class="field"><label>Approved by</label><input type="text" name="approved_by"></div>
+    <div class="field wide"><label>Particulars</label><input type="text" name="particulars" placeholder="Purpose of advance, act or omission for a fine, etc."></div>
+    <div class="field"><label>Show-cause given? (fines)</label><select name="show_cause"><option></option><option>Yes</option><option>No</option></select></div>
+    <div class="field"><label>Explanation heard on (fines)</label><input type="date" name="explanation_date"></div>
+  </div></div>
+  <div class="card-body btn-row" style="border-top:1px solid var(--line)"><button class="btn primary">Save</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form></dialog>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends 'base.html' %}{% block title %}Attendance · {{ w.name }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('attendance.index') }}">{{ icon('arrow-left', 14) }} Attendance</a> / <a href="{{ url_for('workers.profile', wid=w.id) }}">{{ w.name }}</a></div>
+<div class="page-head"><div><h1>{{ w.name }} · {{ month|monthlong }}</h1>
+<div class="sub"><span class="mono">{{ w.code }}</span> · {% if locked %}<span class="badge ok">{{ icon('lock', 13) }} Locked month: view only</span>{% elif not a %}<span class="badge warn">No attendance yet for this month</span>{% else %}Change any day, then save.{% endif %}</div></div></div>
+<form method="post" class="split">
+  <div class="card">
+    <h2>Days</h2>
+    <div class="day-edit">
+    {% for i in range(1, dim + 1) %}
+      <div class="dd {{ 'wo' if days[i-1] == 'WO' }}"><b>{{ i }}</b>
+        <select name="d{{ i }}" {{ 'disabled' if locked }}><option value=""></option>
+        {% for k, v in day_codes.items() %}<option value="{{ k }}" {{ 'selected' if days[i-1] == k }}>{{ k }}</option>{% endfor %}
+        {% if days[i-1] and days[i-1] not in day_codes %}<option selected>{{ days[i-1] }}</option>{% endif %}
+        </select></div>
+    {% endfor %}
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Totals</h2>
+      <div class="field"><label>Client's "Present" total</label><input type="text" name="client_present" value="{{ a.client_present|days if a and a.client_present is not none else '' }}" {{ 'disabled' if locked }}>
+        <div class="hint">If filled, this is what gets paid. Leave blank to count from the day codes{% if p %} ({{ p.calc_working|days }}){% endif %}.</div></div>
+      <div class="field" style="margin-top:12px"><label>Actual OT hours (client report)</label><input type="text" name="ot_hours" value="{{ ot.actual_hours|days if ot else '' }}" {{ 'disabled' if locked }}></div>
+      {% if p %}<table class="kv" style="margin-top:14px">
+        <tr><th>Paid days</th><td>{{ p.total_days|days }}</td></tr>
+        <tr><th>Paid OT hours</th><td>{{ p.ot_paid_hours|days }}</td></tr>
+        <tr><th>Gross</th><td>Rs {{ p.gross|inr }}</td></tr>
+        <tr><th>Net</th><td>Rs {{ p.net|inr }}</td></tr>
+      </table><p class="muted small">Figures before your changes.</p>{% endif %}
+      {% if not locked and can('operator') %}
+      <div class="form-actions" style="margin-top:14px"><button class="btn primary">Save</button><a class="btn" href="{{ url_for('attendance.index') }}">Cancel</a></div>
+      {% endif %}
+    </div>
+    {% if a and not locked and can('operator') %}
+    <div class="card"><h3>Remove</h3><p class="muted small">Takes this worker off the {{ month|monthlong }} muster, with their OT.</p>
+      <button class="btn danger" name="delete" value="1" formnovalidate onclick="return confirm('Remove this worker from the month?')">{{ icon('trash', 15) }} Remove from month</button></div>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

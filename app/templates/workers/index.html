@@ -1,0 +1,40 @@
+{% extends 'base.html' %}{% block title %}Workers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Workers</h1><div class="sub">{{ rows|length }} shown{% if counts.fix %} · <a href="{{ url_for('workers.index', status='fix', client=client_filter) }}">{{ counts.fix }} need fixing</a>{% endif %}</div></div>
+  <div class="actions">{% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.new') }}">{{ icon('plus', 16) }} Add worker</a>{% endif %}</div>
+</div>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name, code, UAN, mobile, department" data-filter="#wt">
+  <select name="client" onchange="this.form.submit()">
+    <option value="all">All companies</option>
+    {% for c in all_clients %}<option value="{{ c.id }}" {{ 'selected' if c.id|string == client_filter }}>{{ c.name }}</option>{% endfor %}
+  </select>
+  <input type="hidden" name="status" value="{{ status }}">
+  <div class="seg">
+    {% for k, l in [('working','Working'),('fix','Needs fixing'),('left','Left'),('all','All')] %}
+    <a href="{{ url_for('workers.index', status=k, client=client_filter, q=q) }}" class="{{ 'on' if status == k }}">{{ l }}</a>
+    {% endfor %}
+  </div>
+</form>
+<div class="card flush"><div class="table-wrap tall"><table class="data" id="wt">
+<thead><tr><th>Sr</th><th>Code</th><th>Name</th><th>Company</th><th>Department</th><th>Designation</th><th>Joined</th><th class="num">Rate / month</th><th>Status</th></tr></thead>
+<tbody>
+{% for w in rows %}
+<tr data-href="{{ url_for('workers.profile', wid=w.id) }}">
+  <td class="muted">{{ w.register_sr or '' }}</td>
+  <td class="code">{{ w.code }}</td>
+  <td><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a>{% if w.father_name %}<div class="muted small">{{ w.father_name }}</div>{% endif %}</td>
+  <td>{{ w.client_name or '' }}</td><td>{{ w.department or '' }}</td><td>{{ w.designation or '' }}</td>
+  <td class="nowrap">{{ w.doj|date }}</td>
+  <td class="num">{{ w.rate|inr if w.rate is not none else '' }}</td>
+  <td>{% if w.dol %}<span class="badge grey">Left {{ w.dol|date }}</span>
+      {% elif w.fix %}<span class="badge err" title="{{ w.fix|join('; ') }}">{{ icon('alert', 13) }} Fix: {{ w.fix|length }}</span>
+      {% else %}<span class="badge ok">{{ icon('check', 13) }} Complete</span>{% endif %}
+      {% if w.confirm and not w.dol %}<span class="badge warn" title="{{ w.confirm|join('; ') }}">Confirm</span>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="9"><div class="empty">{{ icon('users', 28) }}<div>No workers here.</div></div></td></tr>
+{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

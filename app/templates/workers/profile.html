@@ -1,0 +1,201 @@
+{% extends 'base.html' %}{% from 'macros.html' import dc %}
+{% block title %}{{ w.name }}{% endblock %}
+{% block content %}
+{% set photo = docs|selectattr('doc_type', 'equalto', 'photo')|list %}
+<div class="crumb"><a href="{{ url_for('workers.index') }}">{{ icon('arrow-left', 14) }} Workers</a></div>
+<div class="card">
+  <div class="profile-head">
+    <div class="avatar">{% if photo %}<img src="{{ url_for('workers.get_doc', wid=w.id, did=photo[0].id) }}" alt="">{% else %}{{ (w.name or '?')[:1] }}{% endif %}</div>
+    <div style="flex:1;min-width:0">
+      <h1>{{ w.name }}
+        {% if w.dol %}<span class="badge grey">Left {{ w.dol|date }}</span>{% else %}<span class="badge ok">Working</span>{% endif %}
+        {% if probs.fix %}<span class="badge err">{{ probs.fix|length }} to fix</span>{% endif %}
+      </h1>
+      <div class="meta">
+        <span class="mono">{{ w.code }}</span><span>{{ w.client_name or 'No company' }}</span>
+        <span>{{ w.department or '' }}</span><span>{{ w.designation or '' }}</span>
+        <span>Joined {{ w.doj|date }}</span>
+        {% if rate %}<span>Rate Rs {{ (rate.basic + rate.vda)|inr }} / month</span>{% endif %}
+      </div>
+    </div>
+    <div class="btn-row">
+      {% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.edit', wid=w.id) }}">{{ icon('edit', 16) }} Edit details</a>{% endif %}
+      <a class="btn" href="{{ url_for('reports.employment_card', wid=w.id) }}" target="_blank">{{ icon('printer', 16) }} Employment card</a>
+      {% if can('operator') %}
+        {% if w.dol %}
+        <form method="post" action="{{ url_for('workers.leave', wid=w.id) }}" data-confirm="Clear the leaving date and mark as working again?"><input type="hidden" name="undo" value="1"><button class="btn">Rejoin</button></form>
+        {% else %}<button class="btn danger" data-open="dlg-leave">Mark as left</button>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+  {% if probs.fix or probs.confirm %}
+  <div class="grid g2" style="margin-top:16px">
+    {% if probs.fix %}<div class="note err"><b>To fix</b><ul class="problems">{% for p in probs.fix %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if probs.confirm %}<div class="note warn"><b>Please confirm</b><ul class="problems">{% for p in probs.confirm %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<nav class="tabs">
+  {% for k, l in [('overview','Overview'),('pay','Wages and pay'),('attendance','Attendance'),('advances','Advances'),('documents','Documents'),('log','Change log')] %}
+  <a href="?tab={{ k }}" data-tab="{{ k }}" class="{{ 'on' if tab == k }}">{{ l }}</a>
+  {% endfor %}
+</nav>
+
+<section class="tabpane {{ 'on' if tab == 'overview' }}" id="tab-overview">
+  <div class="grid g3">
+    <div class="card"><h2>Personal</h2><table class="kv">
+      <tr><th>Father / husband</th><td>{{ w.father_name or '' }}</td></tr>
+      <tr><th>Gender</th><td>{{ w.gender or '' }}</td></tr>
+      <tr><th>Date of birth</th><td>{{ w.dob|date }}</td></tr>
+      <tr><th>Mobile</th><td class="mono">{{ w.mobile or '' }}</td></tr>
+      <tr><th>Aadhaar</th><td class="mono">{{ w.aadhaar or '' }}</td></tr>
+      <tr><th>PAN</th><td class="mono">{{ w.pan or '' }}</td></tr>
+      <tr><th>Permanent address</th><td>{{ w.permanent_address or '' }}</td></tr>
+      <tr><th>Local address</th><td>{{ w.local_address or '' }}</td></tr>
+    </table></div>
+    <div class="card"><h2>Employment</h2><table class="kv">
+      <tr><th>Company</th><td>{{ w.client_name or '' }}</td></tr>
+      <tr><th>Department</th><td>{{ w.department or '' }}{% if w.client_dept_name %} <span class="muted">(client: {{ w.client_dept_name }})</span>{% endif %}</td></tr>
+      <tr><th>Designation</th><td>{{ w.designation or '' }}</td></tr>
+      <tr><th>Date of joining</th><td>{{ w.doj|date }}</td></tr>
+      <tr><th>Sr. in Form XVII</th><td>{{ w.register_sr or '' }}</td></tr>
+      <tr><th>Name in client sheet</th><td>{{ w.client_name_alias or '' }}</td></tr>
+      {% if w.dol %}<tr><th>Date of leaving</th><td>{{ w.dol|date }}</td></tr><tr><th>Reason</th><td>{{ w.leaving_reason or '' }}</td></tr>{% endif %}
+    </table></div>
+    <div class="card"><h2>Statutory and bank</h2><table class="kv">
+      <tr><th>PF</th><td>{{ 'Applicable' if w.pf_applicable else 'Not applicable' }}</td></tr>
+      <tr><th>UAN</th><td class="mono">{{ w.uan or '' }}</td></tr>
+      <tr><th>ESI</th><td>{{ 'Applicable' if w.esi_applicable else 'Not applicable' }}</td></tr>
+      <tr><th>ESIC IP no.</th><td class="mono">{{ w.esic_ip or '' }}</td></tr>
+      <tr><th>Bank account</th><td class="mono">{{ w.bank_account or '' }}</td></tr>
+      <tr><th>IFSC</th><td class="mono">{{ w.ifsc or '' }}</td></tr>
+      <tr><th>Advance balance</th><td>Rs {{ balance|inr }}</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<section class="tabpane {{ 'on' if tab == 'pay' }}" id="tab-pay">
+  <div class="split">
+    <div class="card flush">
+      <div class="card-head"><h2>Pay history</h2></div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>Month</th><th>Company</th><th class="num">Days</th><th class="num">OT hrs</th><th class="num">Gross</th><th class="num">PF</th><th class="num">ESI</th><th class="num">Other ded.</th><th class="num">Net</th><th></th></tr></thead>
+        <tbody>{% for p in history %}
+        <tr data-href="{{ url_for('payrun.worker', wid=w.id, month=p.month) }}">
+          <td class="nowrap"><b>{{ p.month|month }}</b> {% if p.locked %}{{ icon('lock', 13) }}{% endif %}</td><td>{{ p.client_name }}</td>
+          <td class="num">{{ p.total_days|days }}</td><td class="num">{{ p.ot_actual|days }}</td><td class="num">{{ p.gross|inr }}</td>
+          <td class="num">{{ p.pf|inr }}</td><td class="num">{{ p.esi|inr }}</td><td class="num">{{ (p.bus + p.advance_recovery + p.other_deduction)|inr }}</td>
+          <td class="num"><b>{{ p.net|inr }}</b></td>
+          <td class="nowrap"><a class="btn sm" href="{{ url_for('reports.worker_slip', wid=w.id, month=p.month) }}" target="_blank">Wage slip</a></td>
+        </tr>{% else %}<tr><td colspan="10" class="empty">No pay yet.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+    <div>
+      <div class="card flush">
+        <div class="card-head"><h2>Wage rates</h2></div>
+        <table class="data"><thead><tr><th>From</th><th class="num">Basic</th><th class="num">VDA</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody>{% for r in rates %}<tr><td class="nowrap">{{ r.effective_from|month }}<div class="muted small">{{ r.remarks or '' }}</div></td>
+          <td class="num">{{ r.basic|inr }}</td><td class="num">{{ r.vda|inr }}</td><td class="num"><b>{{ (r.basic + r.vda)|inr }}</b></td>
+          <td>{% if can('operator') and rates|length > 1 %}<form method="post" action="{{ url_for('workers.delete_rate', wid=w.id, rid=r.id) }}" data-confirm="Remove this rate?"><button class="btn ghost sm" title="Remove">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>
+      </div>
+      {% if can('operator') %}
+      <form class="card" method="post" action="{{ url_for('workers.add_rate', wid=w.id) }}">
+        <h2>Record a wage change</h2>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr">
+          <div class="field"><label>Applies from</label><input type="month" name="effective_from" value="{{ sel_month[:7] }}"></div>
+          <div class="field"><label>Remarks</label><input type="text" name="remarks" placeholder="e.g. Revised VDA"></div>
+          <div class="field"><label>New Basic / month</label><input type="text" name="basic" value="{{ latest.basic|int if latest else '' }}"></div>
+          <div class="field"><label>New VDA / month</label><input type="text" name="vda" value="{{ latest.vda|int if latest else 0 }}"></div>
+        </div>
+        <div class="form-actions"><button class="btn primary">Save rate</button></div>
+        <p class="muted small" style="margin-top:8px">Months before this keep the old rate. Locked months never change.</p>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="tabpane {{ 'on' if tab == 'attendance' }}" id="tab-attendance">
+  <div class="card flush"><div class="table-wrap"><table class="data compact grid-att">
+    <thead><tr><th>Month</th>{% for i in range(1, 32) %}<th class="d">{{ i }}</th>{% endfor %}<th class="num">Paid days</th><th class="num">OT</th><th></th></tr></thead>
+    <tbody>{% for p in history %}<tr><td class="nowrap"><b>{{ p.month|month }}</b></td>
+      {% for i in range(31) %}<td class="d">{{ dc(p.days[i] if i < p.days|length else '') }}</td>{% endfor %}
+      <td class="num"><b>{{ p.total_days|days }}</b>{% if p.client_present is not none %}<div class="muted small">client total</div>{% endif %}</td><td class="num">{{ p.ot_actual|days }}</td>
+      <td><a class="btn sm" href="{{ url_for('attendance.edit', wid=w.id, month=p.month) }}">{{ 'View' if p.locked else 'Edit' }}</a></td></tr>
+    {% else %}<tr><td colspan="35" class="empty">No attendance yet.</td></tr>{% endfor %}</tbody></table></div></div>
+</section>
+
+<section class="tabpane {{ 'on' if tab == 'advances' }}" id="tab-advances">
+  <div class="split">
+    <div class="card flush">
+      <div class="card-head"><h2>Advances and deductions</h2><span class="badge info">Advance balance Rs {{ balance|inr }}</span></div>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Wage month</th><th>Date</th><th>Type</th><th>Particulars</th><th class="num">Amount</th><th></th></tr></thead>
+      <tbody>{% for l in ledger %}<tr><td>{{ l.wage_month|month }}</td><td>{{ l.entry_date|date }}</td><td>{{ l.entry_type }}</td><td>{{ l.particulars or '' }}</td><td class="num">{{ l.amount|inr }}</td>
+        <td>{% if can('operator') %}<form method="post" action="{{ url_for('ledger.delete', lid=l.id) }}" data-confirm="Remove this entry?"><input type="hidden" name="next" value="{{ url_for('workers.profile', wid=w.id, tab='advances') }}"><button class="btn ghost sm">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="6" class="empty">No entries.</td></tr>{% endfor %}</tbody></table></div>
+    </div>
+    {% if can('operator') %}
+    <form class="card" method="post" action="{{ url_for('ledger.add') }}">
+      <h2>Add an entry</h2>
+      <input type="hidden" name="code" value="{{ w.code }}"><input type="hidden" name="next" value="{{ url_for('workers.profile', wid=w.id, tab='advances') }}">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr">
+        <div class="field"><label>Type</label><select name="entry_type">{% for t in ['Advance Given','Advance Recovery','Bus Deduction','Fine','Damage/Loss Deduction','Other Deduction','Advance Opening Balance'] %}<option>{{ t }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Amount (Rs)</label><input type="text" name="amount"></div>
+        <div class="field"><label>Date</label><input type="date" name="entry_date" value="{{ today }}"></div>
+        <div class="field"><label>Deduct from wages of</label><input type="month" name="wage_month" value="{{ sel_month[:7] }}"></div>
+        <div class="field wide"><label>Particulars</label><input type="text" name="particulars"></div>
+      </div>
+      <div class="form-actions"><button class="btn primary">Save entry</button></div>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+<section class="tabpane {{ 'on' if tab == 'documents' }}" id="tab-documents">
+  <div class="split">
+    <div class="card flush">
+      <div class="card-head"><h2>Documents</h2><span class="badge {{ 'ok' if have_docs|length >= 6 else 'warn' }}">{{ [have_docs|length, 6]|min }} / 6 received</span></div>
+      <table class="data"><thead><tr><th>Document</th><th>File</th><th>Uploaded</th><th></th></tr></thead><tbody>
+      {% for key, label in doc_types if key != 'other' %}
+        {% set d = docs|selectattr('doc_type', 'equalto', key)|list %}
+        <tr><td><b>{{ label }}</b></td><td>{% if d %}<a href="{{ url_for('workers.get_doc', wid=w.id, did=d[0].id) }}" target="_blank">{{ d[0].original_name }}</a>{% else %}<span class="badge warn">Not received</span>{% endif %}</td>
+        <td class="muted">{{ d[0].uploaded_at[:10] if d else '' }}</td>
+        <td>{% if d and can('operator') %}<form method="post" action="{{ url_for('workers.delete_doc', wid=w.id, did=d[0].id) }}" data-confirm="Remove this document?"><button class="btn ghost sm">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>
+      {% endfor %}
+      {% for d in docs if d.doc_type == 'other' %}<tr><td>Other</td><td><a href="{{ url_for('workers.get_doc', wid=w.id, did=d.id) }}" target="_blank">{{ d.original_name }}</a></td><td class="muted">{{ d.uploaded_at[:10] }}</td><td></td></tr>{% endfor %}
+      </tbody></table>
+      <div class="card-body btn-row">
+        <a class="btn" href="{{ url_for('reports.employment_card', wid=w.id) }}" target="_blank">{{ icon('printer', 16) }} Employment card (Form XIV)</a>
+        <a class="btn" href="{{ url_for('reports.service_certificate', wid=w.id) }}" target="_blank">{{ icon('printer', 16) }} Service certificate (Form XV)</a>
+      </div>
+    </div>
+    {% if can('operator') %}
+    <form class="card" method="post" enctype="multipart/form-data" action="{{ url_for('workers.upload_doc', wid=w.id) }}">
+      <h2>Upload a document</h2>
+      <div class="field"><label>Type</label><select name="doc_type">{% for key, label in doc_types %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="field" style="margin-top:12px"><label>File (PDF or image)</label><input type="file" name="file" accept=".pdf,image/*"></div>
+      <div class="form-actions" style="margin-top:12px"><button class="btn primary">{{ icon('upload', 16) }} Upload</button></div>
+      <p class="muted small" style="margin-top:8px">Files are stored securely on the server. Only signed-in users can open them.</p>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+<section class="tabpane {{ 'on' if tab == 'log' }}" id="tab-log">
+  <div class="card flush"><table class="data"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody>
+  {% for r in log %}<tr><td class="nowrap">{{ r.ts }}</td><td>{{ r.username }}</td><td>{{ r.action }}</td>
+    <td class="small">{% if r.details is mapping %}{% for k, v in r.details.items() %}<div><b>{{ k }}</b>: {% if v is sequence and v is not string and v|length == 2 %}<span class="muted">{{ v[0] if v[0] is not none else '(blank)' }}</span> → {{ v[1] if v[1] is not none else '(blank)' }}{% else %}{{ v }}{% endif %}</div>{% endfor %}{% elif r.details %}{{ r.details }}{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="empty">No changes recorded.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<dialog id="dlg-leave"><form method="post" action="{{ url_for('workers.leave', wid=w.id) }}">
+  <div class="card-head"><h2>Mark {{ w.name }} as left</h2></div>
+  <div class="card-body">
+    <div class="field"><label>Date of leaving</label><input type="date" name="dol" value="{{ today }}"></div>
+    <div class="field" style="margin-top:12px"><label>Reason</label><input type="text" name="reason" placeholder="e.g. Resigned"></div>
+    <p class="muted small" style="margin-top:10px">The worker stays in all registers and past payroll. Nothing is deleted.</p>
+  </div>
+  <div class="card-body btn-row" style="border-top:1px solid var(--line)"><button class="btn danger">Mark as left</button><button type="button" class="btn" data-close>Cancel</button></div>
+</form></dialog>
+{% endblock %}

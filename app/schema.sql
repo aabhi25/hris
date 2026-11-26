@@ -1,0 +1,224 @@
+-- KJS HRMS database schema (SQLite)
+-- Months are stored as ISO text 'YYYY-MM-01'; dates as 'YYYY-MM-DD'.
+
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+
+-- Company details and other single-value settings (key/value).
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+
+-- Statutory rates and payroll parameters. Each row applies from
+-- effective_from until the next row, so old months keep old rates.
+CREATE TABLE IF NOT EXISTS statutory_rates (
+    id              INTEGER PRIMARY KEY,
+    effective_from  TEXT NOT NULL UNIQUE,
+    epf_rate        REAL NOT NULL,   -- employee PF, e.g. 0.12
+    pf_cap          REAL NOT NULL,   -- PF wage cap for deduction, 0 = no cap
+    eps_rate        REAL NOT NULL,   -- 0.0833
+    edli_rate       REAL NOT NULL,   -- 0.005
+    esi_ee_rate     REAL NOT NULL,   -- 0.0075
+    esi_er_rate     REAL NOT NULL,   -- 0.0325
+    pf_ceiling      REAL NOT NULL,   -- ECR EPF / EDLI wage ceiling
+    eps_ceiling     REAL NOT NULL,
+    esi_ceiling     REAL NOT NULL,
+    basis_days      REAL NOT NULL,   -- monthly rate / basis days
+    ot_multiple     REAL NOT NULL,   -- OT rate x normal hourly rate
+    ot_divisor      REAL NOT NULL,   -- paid OT hours = actual / divisor
+    ot_step         REAL NOT NULL,   -- round paid hours up to this step
+    credit_p        REAL NOT NULL,
+    credit_hl       REAL NOT NULL,
+    credit_hf       REAL NOT NULL,
+    credit_od       REAL NOT NULL,
+    credit_pl       REAL NOT NULL,
+    default_gst     REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lookups (
+    id       INTEGER PRIMARY KEY,
+    kind     TEXT NOT NULL,          -- 'designation' | 'department'
+    name     TEXT NOT NULL,
+    sort     INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (kind, name)
+);
+
+CREATE TABLE IF NOT EXISTS clients (
+    id                  INTEGER PRIMARY KEY,
+    code                TEXT NOT NULL UNIQUE,     -- e.g. KJS/01
+    name                TEXT NOT NULL UNIQUE,
+    location            TEXT,
+    gstin               TEXT,
+    principal_employer  TEXT,                     -- name & address for registers
+    payment_terms_days  INTEGER DEFAULT 30,
+    service_description TEXT DEFAULT 'Manpower',
+    gst_rate            REAL,
+    epf_bill_rate       REAL DEFAULT 0.13,
+    esic_bill_rate      REAL DEFAULT 0.0325,
+    service_charge      REAL DEFAULT 0,           -- Rs per person per month
+    bill_to_name        TEXT,
+    bill_to_line1       TEXT,
+    bill_to_line2       TEXT,
+    bill_to_line3       TEXT,
+    state_code          INTEGER,
+    default_po          TEXT,
+    report_contractor   TEXT,
+    report_company_name TEXT,
+    active              INTEGER NOT NULL DEFAULT 1,
+    sort                INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS workers (
+    id                INTEGER PRIMARY KEY,
+    code              TEXT NOT NULL UNIQUE,
+    name              TEXT NOT NULL,
+    father_name       TEXT,
+    gender            TEXT,
+    dob               TEXT,
+    doj               TEXT,
+    designation       TEXT,
+    client_id         INTEGER REFERENCES clients(id),
+    department        TEXT,
+    client_dept_name  TEXT,          -- department as printed by the client
+    client_name_alias TEXT,          -- name as printed by the client
+    pf_applicable     INTEGER NOT NULL DEFAULT 1,
+    esi_applicable    INTEGER NOT NULL DEFAULT 1,
+    uan               TEXT,
+    esic_ip           TEXT,
+    bank_account      TEXT,
+    ifsc              TEXT,
+    pan               TEXT,
+    aadhaar           TEXT,
+    mobile            TEXT,
+    permanent_address TEXT,
+    local_address     TEXT,
+    identification_marks TEXT,
+    register_sr       INTEGER,       -- Sr. no. in Form XVII / register
+    dol               TEXT,          -- date of leaving
+    leaving_reason    TEXT,
+    notes             TEXT,
+    created_at        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at        TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS worker_documents (
+    id          INTEGER PRIMARY KEY,
+    worker_id   INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    doc_type    TEXT NOT NULL,       -- aadhaar_front, aadhaar_back, pan, marksheet, photo, passbook, other
+    filename    TEXT,                -- stored file name under data/documents
+    original_name TEXT,
+    received    INTEGER NOT NULL DEFAULT 1,
+    uploaded_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS wage_rates (
+    id             INTEGER PRIMARY KEY,
+    worker_id      INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    effective_from TEXT NOT NULL,
+    basic          REAL NOT NULL,
+    vda            REAL NOT NULL DEFAULT 0,
+    remarks        TEXT,
+    UNIQUE (worker_id, effective_from)
+);
+
+-- One row per worker per month, as read from the client's attendance report.
+CREATE TABLE IF NOT EXISTS attendance (
+    id             INTEGER PRIMARY KEY,
+    worker_id      INTEGER NOT NULL REFERENCES workers(id),
+    month          TEXT NOT NULL,
+    client_id      INTEGER REFERENCES clients(id),   -- client at the time
+    department     TEXT,
+    days           TEXT NOT NULL DEFAULT '[]',       -- JSON list of day codes
+    client_present REAL,                             -- client's "Present" total, if given
+    import_id      INTEGER REFERENCES imports(id),
+    UNIQUE (worker_id, month)
+);
+
+CREATE TABLE IF NOT EXISTS overtime (
+    id           INTEGER PRIMARY KEY,
+    worker_id    INTEGER NOT NULL REFERENCES workers(id),
+    month        TEXT NOT NULL,
+    actual_hours REAL NOT NULL,
+    import_id    INTEGER REFERENCES imports(id),
+    UNIQUE (worker_id, month)
+);
+
+-- Advances, recoveries, bus deduction, fines, damage, other deductions.
+CREATE TABLE IF NOT EXISTS ledger (
+    id               INTEGER PRIMARY KEY,
+    worker_id        INTEGER NOT NULL REFERENCES workers(id),
+    entry_date       TEXT,
+    wage_month       TEXT NOT NULL,
+    entry_type       TEXT NOT NULL,   -- see app.payroll.LEDGER_TYPES
+    amount           REAL NOT NULL,
+    particulars      TEXT,
+    show_cause       TEXT,
+    explanation_date TEXT,
+    approved_by      TEXT,
+    import_id        INTEGER REFERENCES imports(id),
+    created_at       TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS imports (
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT NOT NULL,        -- attendance | overtime | ledger | workbook
+    source_name TEXT,
+    summary     TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    created_by  TEXT
+);
+
+-- A locked payroll month for a client. The calculated rows are frozen
+-- in `snapshot` (JSON) so later edits to rates or settings cannot change them.
+CREATE TABLE IF NOT EXISTS payroll_locks (
+    id         INTEGER PRIMARY KEY,
+    client_id  INTEGER NOT NULL REFERENCES clients(id),
+    month      TEXT NOT NULL,
+    locked_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    locked_by  TEXT,
+    snapshot   TEXT NOT NULL,
+    UNIQUE (client_id, month)
+);
+
+CREATE TABLE IF NOT EXISTS invoices (
+    id              INTEGER PRIMARY KEY,
+    client_id       INTEGER NOT NULL REFERENCES clients(id),
+    month           TEXT NOT NULL,
+    invoice_no      TEXT,
+    invoice_date    TEXT,
+    po_no           TEXT,
+    po_date         TEXT,
+    tds             REAL DEFAULT 0,
+    payment_date    TEXT,
+    amount_received REAL DEFAULT 0,
+    status          TEXT DEFAULT 'Draft',
+    UNIQUE (client_id, month)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE,
+    full_name     TEXT,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'operator',   -- admin | operator | viewer
+    active        INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id        INTEGER PRIMARY KEY,
+    ts        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    username  TEXT,
+    entity    TEXT NOT NULL,
+    entity_id TEXT,
+    action    TEXT NOT NULL,
+    details   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS ix_att_month   ON attendance(month);
+CREATE INDEX IF NOT EXISTS ix_ot_month    ON overtime(month);
+CREATE INDEX IF NOT EXISTS ix_ledger_wk   ON ledger(worker_id, wage_month);
+CREATE INDEX IF NOT EXISTS ix_rates_wk    ON wage_rates(worker_id, effective_from);
+CREATE INDEX IF NOT EXISTS ix_audit_ent   ON audit_log(entity, entity_id);

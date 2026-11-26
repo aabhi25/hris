@@ -1,0 +1,30 @@
+{% extends 'base.html' %}{% from 'macros.html' import dc %}
+{% block title %}Preview{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('attendance.import_page', kind=kind) }}">{{ icon('arrow-left', 14) }} Back</a></div>
+<div class="page-head"><div><h1>Check before saving: {{ kinds[kind]|lower }}</h1>
+<div class="sub">Source: {{ source }} · Months: {% for m, n in months.items() %}<b>{{ m|monthlong }}</b> ({{ n }} rows){{ ', ' if not loop.last }}{% endfor %}</div></div>
+<div class="actions"><form method="post"><button class="btn primary" {{ 'disabled' if not known }}>{{ icon('check', 16) }} Save {{ known|length }} row(s)</button></form>
+<a class="btn" href="{{ url_for('attendance.import_page', kind=kind) }}">Start again</a></div></div>
+<div class="kpis">
+  <div class="kpi"><div class="k">Ready to save</div><div class="v">{{ known|length }}</div></div>
+  <div class="kpi"><div class="k">Will replace existing</div><div class="v">{{ replacing }}</div></div>
+  <div class="kpi"><div class="k">Code not found</div><div class="v" style="color:{{ 'var(--err)' if unknown else 'inherit' }}">{{ unknown|length }}</div></div>
+  <div class="kpi"><div class="k">In locked months</div><div class="v">{{ locked|length }}</div></div>
+  <div class="kpi"><div class="k">Lines not understood</div><div class="v">{{ ignored|length }}</div></div>
+</div>
+{% if unknown %}<div class="note err" style="margin-bottom:14px"><b>These codes are not in Workers and will be skipped.</b> Add them as workers first, then import again.
+<ul class="problems">{% for r in unknown[:30] %}<li><span class="mono">{{ r.code }}</span> {{ r.name }} {% if can('operator') %}· <a href="{{ url_for('workers.new') }}" target="_blank">add worker</a>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+{% if locked %}<div class="note warn" style="margin-bottom:14px"><b>{{ locked|length }} row(s) belong to a locked month and will be skipped.</b> Reopen the month on the Payroll page if they must change.</div>{% endif %}
+{% if ignored %}<div class="note" style="margin-bottom:14px"><b>Lines not understood</b><ul class="problems">{% for i in ignored[:20] %}<li>Line {{ i.line }}: {{ i.reason }} <span class="muted">({{ i.text }})</span></li>{% endfor %}</ul></div>{% endif %}
+<div class="card flush"><div class="table-wrap tall"><table class="data compact grid-att">
+{% if kind == 'attendance' %}
+<thead><tr><th>Month</th><th>Code</th><th>Name in sheet</th><th>Worker</th>{% for i in range(1, 32) %}<th class="d">{{ i }}</th>{% endfor %}<th class="num">Present</th></tr></thead>
+<tbody>{% for r in known %}<tr><td class="nowrap">{{ r.month|month }}</td><td class="code">{{ r.code }}</td><td>{{ r.name }}</td><td class="nowrap">{{ r.worker_name }}</td>
+{% for d in r.days %}<td class="d">{{ dc(d) }}</td>{% endfor %}<td class="num"><b>{{ r.present|days if r.present is not none else '-' }}</b></td></tr>{% endfor %}</tbody>
+{% else %}
+<thead><tr><th>Month</th><th>Code</th><th>Name in sheet</th><th>Worker</th><th>Designation</th><th class="num">Actual OT hours</th></tr></thead>
+<tbody>{% for r in known %}<tr><td>{{ r.month|month }}</td><td class="code">{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.worker_name }}</td><td>{{ r.designation }}</td><td class="num"><b>{{ r.hours|days }}</b></td></tr>{% endfor %}</tbody>
+{% endif %}
+</table></div></div>
+{% endblock %}

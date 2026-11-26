@@ -1,0 +1,34 @@
+{% extends 'base.html' %}{% from 'macros.html' import field %}
+{% block title %}{{ 'Add worker' if is_new else w.name }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('workers.index') }}">{{ icon('arrow-left', 14) }} Workers</a>{% if not is_new %} / <a href="{{ url_for('workers.profile', wid=w.id) }}">{{ w.name }}</a>{% endif %}</div>
+<div class="page-head"><div><h1>{{ 'Add a worker' if is_new else 'Edit ' ~ w.name }}</h1>
+<div class="sub">Fields marked * are needed for payroll and registers. You can save now and complete the rest later; missing items show as "Fix".</div></div></div>
+<form method="post" class="card">
+  {% for title, fields in sections %}
+  <fieldset><legend>{{ title }}</legend><div class="form-grid">
+    {% for key, label, kind, req in fields %}
+      {% if kind == 'client' %}
+      <div class="field {{ 'has-err' if errors.get(key) }}"><label>{{ label }} <span class="req">*</span></label>
+        <select name="{{ key }}">{% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == w.get(key) }}>{{ c.name }}</option>{% endfor %}</select>
+        {% if errors.get(key) %}<div class="err">{{ errors[key] }}</div>{% endif %}</div>
+      {% elif kind == 'department' %}{{ field(key, label, w.get(key), 'select', errors, req, departments) }}
+      {% elif kind == 'designation' %}{{ field(key, label, w.get(key), 'select', errors, req, designations) }}
+      {% elif kind == 'gender' %}{{ field(key, label, w.get(key), 'select', errors, req, ['Male', 'Female', 'Other']) }}
+      {% elif kind == 'bool' %}{{ field(key, label, w.get(key), 'bool', errors) }}
+      {% elif kind == 'int' %}{{ field(key, label, w.get(key), 'number', errors, req, hint='Blank = next number') }}
+      {% else %}{{ field(key, label, w.get(key), kind, errors, req) }}{% endif %}
+    {% endfor %}
+  </div></fieldset>
+  {% endfor %}
+  {% if is_new %}
+  <fieldset><legend>Wage rate</legend><div class="form-grid">
+    {{ field('basic', 'Basic wage per month (Rs)', w.get('basic'), 'number', errors, True) }}
+    {{ field('vda', 'VDA per month (Rs)', w.get('vda', 0), 'number', errors, hint='0 if none') }}
+    {{ field('rate_from', 'Rate applies from', w.get('rate_from'), 'month', errors, hint='Blank = joining month') }}
+  </div></fieldset>
+  {% endif %}
+  <div class="form-actions"><button class="btn primary">{{ 'Add worker' if is_new else 'Save changes' }}</button>
+  <a class="btn" href="{{ url_for('workers.index') if is_new else url_for('workers.profile', wid=w.id) }}">Cancel</a></div>
+</form>
+{% endblock %}
