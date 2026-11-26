@@ -43,39 +43,14 @@ Wait about 10 minutes, then continue. Without a domain, skip this step: the app 
 `https://13-233-45-67.sslip.io` (your IP with dashes). You can switch to a domain later by
 re-running the installer with the domain.
 
-## 4. Copy the app to the server and install it
+## 4. Install the app
 
-**4.1 Get the server's key (once).** In Lightsail open **Account → SSH keys** (top right
-menu → *Account*), scroll to **Default keys** and click **Download** next to the Mumbai key.
-You get a file like `LightsailDefaultKey-ap-south-1.pem`. Keep it private: it opens the
-server.
-
-**4.2 Copy the zip to the server.** Put `kjs-hrms-<version>.zip` and the key file in the
-same folder on your PC, for example `Downloads`. Then either:
-
-* **PowerShell** (built into Windows 10/11): open the folder in File Explorer, type
-  `powershell` in the address bar and press Enter, then run (use your static IP and the
-  zip's real name):
-
-```powershell
-scp -i LightsailDefaultKey-ap-south-1.pem kjs-hrms-1.1.zip ubuntu@13.233.45.67:~
-```
-
-  Type `yes` if it asks whether to trust the server.
-
-* **or FileZilla** (free, drag and drop): *Edit → Settings → SFTP → Add key file* (choose
-  the .pem). Then connect with Host `sftp://13.233.45.67`, Username `ubuntu`, and drag the
-  zip into the right-hand pane.
-
-**4.3 Install.** On the instance page click **Connect using SSH**. A terminal opens in the
-browser. Type these lines, pressing Enter after each:
+On the instance page click **Connect using SSH**. A terminal opens in the browser. Type
+these lines, pressing Enter after each. The first one downloads the app from GitHub
+(`aabhi25/hris`):
 
 ```bash
-sudo apt-get install -y unzip
-```
-
-```bash
-unzip -o kjs-hrms-*.zip
+git clone https://github.com/aabhi25/hris kjs-hrms
 ```
 
 With a domain:
@@ -121,10 +96,10 @@ $10 with an email alert, so a surprise bill can't happen.
 
 ## Updating to a new version
 
-Copy the new zip to the server (step 4.2), then in **Connect using SSH**:
+In **Connect using SSH**:
 
 ```bash
-rm -rf kjs-hrms && unzip -o kjs-hrms-*.zip
+git -C kjs-hrms pull
 ```
 
 ```bash
@@ -134,11 +109,19 @@ sudo bash kjs-hrms/deploy/install.sh
 The installer backs up the data first, keeps the data and the address, and restarts the
 app. Users only need to reload the page.
 
+**If you make the GitHub repository private,** the server can no longer download it
+without a password. Either add a read-only *deploy key* for the server in GitHub
+(repository → Settings → Deploy keys), or copy a zip of the code to the server instead:
+download the Lightsail key from **Account → SSH keys** (Mumbai default key), then from
+PowerShell on your PC run
+`scp -i LightsailDefaultKey-ap-south-1.pem hris-main.zip ubuntu@<static-ip>:~`.
+On the server, run `rm -rf kjs-hrms && unzip -q hris-main.zip && mv hris-main kjs-hrms`
+instead of `git clone` / `git pull`, then run the installer as usual.
+
 ## If something goes wrong
 
 | Problem | What to do |
 |---|---|
-| `scp` says "UNPROTECTED PRIVATE KEY FILE" or "permission denied" | Move the .pem into your user folder (`C:\Users\<you>`) and try again, or use FileZilla instead. |
 | Page does not open at all | Lightsail → Networking: check the HTTPS (443) firewall rule. Check that the domain's A record points to the static IP. |
 | Certificate warning that does not go away | Same checks as above. Then `sudo systemctl restart caddy` and wait a minute. |
 | "Service unavailable" / error page | `sudo systemctl restart kjs-hrms`. To see why: `sudo journalctl -u kjs-hrms -n 50` |
