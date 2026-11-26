@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import secrets
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for, g)
@@ -337,29 +339,99 @@ def log():
     return render_template("admin/log.html", rows=rows, entities=entities, entity=entity)
 
 
+# ---------------------------------------------------------------- workbook import (background job)
+
+_jobs: dict[str, dict] = {}
+_jobs_lock = threading.Lock()
+
+
+def _run_import(job_id: str, db_path: str, xlsx: str, user: str) -> None:
+    from ..db import connect
+    job = _jobs[job_id]
+
+    def progress(step, fraction):
+        job.update(step=step, fraction=fraction)
+
+    con = connect(db_path)
+    try:
+        if con.execute("SELECT 1 FROM workers").fetchone():
+            raise RuntimeError("The database already has workers. Import is only for a new, empty database.")
+        report = do_import(con, xlsx, progress=progress)
+        con.execute("UPDATE audit_log SET username = ? WHERE id = (SELECT MAX(id) FROM audit_log)", (user,))
+        con.commit()
+        job.update(state="done", step="Finished", fraction=1.0, report=report)
+    except Exception as exc:  # report any failure to the waiting page
+        con.rollback()
+        job.update(state="error", error=str(exc))
+    finally:
+        con.close()
+        Path(xlsx).unlink(missing_ok=True)
+        job["finished"] = time.time()
+
+
+def _job_status(job: dict) -> dict:
+    now = job.get("finished") or time.time()
+    elapsed = now - job["started"]
+    f = job.get("fraction", 0.0)
+    eta = None
+    if job["state"] == "running" and f >= 0.05 and elapsed >= 0.3:
+        eta = max(1, round(elapsed / f * (1 - f)))
+    return dict(state=job["state"], step=job.get("step", ""), fraction=round(f, 3), elapsed=round(elapsed, 1),
+                eta=eta, error=job.get("error"),
+                done_url=url_for("admin.import_done", job_id=job["id"]) if job["state"] == "done" else None)
+
+
 @bp.route("/import-workbook", methods=["GET", "POST"])
 @require("admin")
 def import_workbook():
     con = get_db()
     has_data = bool(con.execute("SELECT 1 FROM workers").fetchone())
+    wants_json = request.headers.get("X-Requested-With") == "fetch"
     if request.method == "POST":
-        if has_data:
-            flash("The database already has workers. Import is only for a new, empty database.", "error")
+        def fail(msg):
+            if wants_json:
+                return {"error": msg}, 400
+            flash(msg, "error")
             return redirect(url_for("admin.import_workbook"))
+
+        if has_data:
+            return fail("The database already has workers. Import is only for a new, empty database.")
+        with _jobs_lock:
+            if any(j["state"] == "running" for j in _jobs.values()):
+                return fail("An import is already running. Please wait for it to finish.")
         f = request.files.get("file")
         if not f or not f.filename.lower().endswith((".xlsx", ".xlsm")):
-            flash("Choose the KJS payroll workbook (.xlsx).", "error")
-            return redirect(url_for("admin.import_workbook"))
+            return fail("Choose the KJS payroll workbook (.xlsx).")
         with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False, dir=current_app.config["TMP_DIR"]) as tmp:
             f.save(tmp.name)
-        try:
-            report = do_import(con, tmp.name)
-        except Exception as exc:
-            con.rollback()
-            flash(f"Import failed: {exc}", "error")
-            return redirect(url_for("admin.import_workbook"))
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
-        flash("Workbook imported.", "ok")
-        return render_template("admin/import_done.html", report=report)
-    return render_template("admin/import.html", has_data=has_data)
+        job_id = secrets.token_hex(8)
+        with _jobs_lock:
+            _jobs[job_id] = dict(id=job_id, state="running", step="Starting", fraction=0.0, started=time.time())
+        threading.Thread(target=_run_import, daemon=True, name=f"import-{job_id}",
+                         args=(job_id, current_app.config["DATABASE"], tmp.name, g.user["username"])).start()
+        status_url = url_for("admin.import_status", job_id=job_id)
+        if wants_json:
+            return {"job": job_id, "status_url": status_url}
+        return redirect(url_for("admin.import_workbook", job=job_id))
+    running = request.args.get("job") if request.args.get("job") in _jobs else None
+    return render_template("admin/import.html", has_data=has_data, running=running)
+
+
+@bp.route("/import-workbook/status/<job_id>")
+@require("admin")
+def import_status(job_id):
+    job = _jobs.get(job_id)
+    if not job:
+        return {"state": "unknown", "error": "This import is no longer tracked. Open Home to see whether the "
+                                            "workers arrived."}, 404
+    return _job_status(job)
+
+
+@bp.route("/import-workbook/done/<job_id>")
+@require("admin")
+def import_done(job_id):
+    job = _jobs.get(job_id)
+    if not job or job["state"] != "done":
+        return redirect(url_for("admin.import_workbook"))
+    flash(f"Workbook imported in {round(job['finished'] - job['started'], 1)} seconds.", "ok")
+    return render_template("admin/import_done.html", report=job["report"])

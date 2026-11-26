@@ -19,8 +19,23 @@ from .util import clean_code, iso, month_start, num
 PLACEHOLDER = "ENTER "
 
 
-def _v(ws, ref):
-    v = ws[ref].value
+class _Cells:
+    """All values of a small sheet, addressable like ws["B3"] (read-only mode has no random access)."""
+
+    def __init__(self, ws, max_row=100, max_col=10):
+        from openpyxl.utils import get_column_letter
+        self.v = {}
+        for r, row in enumerate(ws.iter_rows(min_row=1, max_row=max_row, max_col=max_col, values_only=True), 1):
+            for c, val in enumerate(row, 1):
+                if val is not None:
+                    self.v[f"{get_column_letter(c)}{r}"] = val
+
+    def get(self, ref):
+        return self.v.get(ref)
+
+
+def _v(cells, ref):
+    v = cells.get(ref)
     if isinstance(v, str):
         v = v.strip()
         if v.upper().startswith(PLACEHOLDER):
@@ -43,12 +58,36 @@ def _rows(ws, first_row, last_row, last_col):
     return [list(r) for r in ws.iter_rows(min_row=first_row, max_row=last_row, max_col=last_col, values_only=True)]
 
 
-def import_workbook(con, path: str, log=print) -> dict:
-    wb = openpyxl.load_workbook(path, data_only=True)
+# Share of the total time each step takes (measured), used for the progress bar.
+STEPS = [("Opening the workbook", 0.05), ("Settings and clients", 0.05), ("Workers and wage rates", 0.25),
+         ("Rate changes", 0.05), ("Attendance", 0.30), ("Overtime", 0.10), ("Advances and deductions", 0.05),
+         ("Invoices", 0.05), ("Saving", 0.10)]
+
+
+def _progress_fn(progress):
+    starts, acc = {}, 0.0
+    for name, w in STEPS:
+        starts[name] = (acc, w)
+        acc += w
+
+    def step(name, within=0.0):
+        if progress:
+            a, w = starts[name]
+            progress(name, min(0.99, a + w * max(0.0, min(1.0, within))))
+    return step
+
+
+def import_workbook(con, path: str, log=print, progress=None) -> dict:
+    """progress(step_name, fraction_done) is called as the import advances."""
+    step = _progress_fn(progress)
+    step("Opening the workbook")
+    # Read-only streaming: a fraction of the time and memory of a full load.
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
     report = {}
 
     # ---- settings
-    s = wb["Settings"]
+    step("Settings and clients")
+    s = _Cells(wb["Settings"], max_row=80, max_col=3)
     for key, ref in [("company_name", "B3"), ("company_address", "B4"), ("gstin", "B5"), ("licence_no", "B20"),
                      ("licence_valid_till", "B21"), ("lin", "B22"), ("pan", "B23"), ("tan", "B24"),
                      ("epf_code", "B25"), ("esic_code", "B26"), ("signatory", "B27"), ("wage_period", "B28"),
@@ -72,7 +111,7 @@ def import_workbook(con, path: str, log=print) -> dict:
     fy_start_date = dt.date(fy_start, 4, 1)
     for i, r in enumerate(range(58, 73)):
         for kind, col in (("designation", "A"), ("department", "B")):
-            v = _txt(s[f"{col}{r}"].value)
+            v = _txt(s.get(f"{col}{r}"))
             if v:
                 con.execute("INSERT OR IGNORE INTO lookups(kind, name, sort) VALUES (?,?,?)", (kind, v, i))
 
@@ -98,9 +137,12 @@ def import_workbook(con, path: str, log=print) -> dict:
     first_client = next(iter(clients.values()), None)
 
     # ---- workers (+ initial wage rate)
-    ef = wb["Employee Form"]
+    step("Workers and wage rates")
+    ef_rows = _rows(wb["Employee Form"], 5, 502, 28)
     n = 0
-    for pos, r in enumerate(_rows(ef, 5, 502, 28), 1):
+    for pos, r in enumerate(ef_rows, 1):
+        if pos % 25 == 0:
+            step("Workers and wage rates", pos / len(ef_rows))
         code = clean_code(r[0])
         if not code:
             continue
@@ -130,6 +172,7 @@ def import_workbook(con, path: str, log=print) -> dict:
     report["workers"] = n
 
     # ---- rate changes
+    step("Rate changes")
     rc = wb["Rate Changes"]
     n = 0
     skipped = []
@@ -151,20 +194,25 @@ def import_workbook(con, path: str, log=print) -> dict:
     report["rate_changes_skipped"] = skipped
 
     # ---- attendance / OT / ledger, through the same readers the app uses every month
+    step("Attendance")
     att = parse_attendance(_rows(wb["Attendance Paste"], 6, 3005, 39))
+    step("Attendance", 0.4)
     res = save_attendance(con, att["records"], "Workbook: Attendance Paste")
     report["attendance"] = dict(months=att["months"], saved=res["saved"],
                                 unknown=[r["code"] for r in res["unknown"]], ignored=att["ignored"])
+    step("Overtime")
     ot = parse_overtime(_rows(wb["OT Paste"], 6, 3005, 10))
     res = save_overtime(con, ot["records"], "Workbook: OT Paste")
     report["overtime"] = dict(months=ot["months"], saved=res["saved"],
                               unknown=[r["code"] for r in res["unknown"]], ignored=ot["ignored"])
+    step("Advances and deductions")
     led = parse_ledger(_rows(wb["Advances Paste"], 6, 1005, 10))
     res = save_ledger(con, led["records"], "Workbook: Advances Paste")
     report["ledger"] = dict(saved=res["saved"], unknown=[r["code"] for r in res["unknown"]],
                             ignored=led["ignored"])
 
     # ---- invoices (only the typed columns; amounts are recalculated)
+    step("Invoices")
     cb = wb["Client Billing"]
     code_to_id = {r["code"]: r["id"] for r in con.execute("SELECT id, code FROM clients")}
     n = 0
@@ -180,6 +228,8 @@ def import_workbook(con, path: str, log=print) -> dict:
                      _txt(r[27]) or ("Sent" if inv_no else "Draft"), iso(r[29])))
         n += 1
     report["invoices"] = n
+    step("Saving")
+    wb.close()
     audit(con, "system", None, "import_workbook", {"file": str(path), **{k: v for k, v in report.items()
                                                                        if isinstance(v, int)}})
     con.commit()

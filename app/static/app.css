@@ -290,3 +290,16 @@ dialog form { margin: 0; }
   .card { box-shadow: none; border: 0; }
   body { background: #fff; }
 }
+
+/* ---------- import progress */
+.import-progress { margin-top: 18px; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
+                   background: #fbfcfe; }
+.ip-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.ip-bar { height: 10px; background: #e6ebf3; border-radius: 999px; overflow: hidden; margin: 10px 0 8px; }
+.ip-fill { height: 100%; width: 0; background: var(--brand); border-radius: 999px; transition: width .4s ease; }
+.import-progress.error .ip-fill { background: var(--err); }
+.import-progress.done .ip-fill { background: var(--ok); }
+.ip-stages { margin: 12px 0 6px; padding-left: 20px; color: var(--ink-3); }
+.ip-stages li.active { color: var(--ink); font-weight: 600; }
+.ip-stages li.done { color: var(--ok); }
+.ip-stages li.done::marker { content: "✓  "; }

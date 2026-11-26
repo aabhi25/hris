@@ -82,4 +82,107 @@
     cb.addEventListener("change", sync);
     sync();
   });
+
+  // Workbook import: upload with progress, then follow the server-side job until it finishes.
+  var imp = document.querySelector("form[data-import-progress]");
+  if (imp) {
+    var box = document.querySelector(".import-progress");
+    var title = box.querySelector(".ip-title"), eta = box.querySelector(".ip-eta");
+    var fill = box.querySelector(".ip-fill"), detail = box.querySelector(".ip-detail");
+    var stages = box.querySelectorAll(".ip-stages li");
+
+    function fmtTime(sec) {
+      if (sec == null || !isFinite(sec)) return "estimating time left…";
+      sec = Math.max(1, Math.round(sec));
+      if (sec < 60) return "about " + sec + " second" + (sec === 1 ? "" : "s") + " left";
+      var m = Math.round(sec / 60);
+      return "about " + m + " minute" + (m === 1 ? "" : "s") + " left";
+    }
+    function mb(b) { return (b / 1048576).toFixed(1) + " MB"; }
+    function stage(name) {
+      var reached = false;
+      stages.forEach(function (li) {
+        var s = li.getAttribute("data-stage");
+        if (s === name) { li.className = "active"; reached = true; }
+        else li.className = reached ? "" : "done";
+      });
+    }
+    // Overall bar: upload is the first 40%, the import the remaining 60%.
+    function setBar(f) { fill.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; }
+    function fail(msg) {
+      box.classList.add("error");
+      title.textContent = "The import did not finish";
+      eta.textContent = "";
+      detail.textContent = msg || "Something went wrong.";
+      imp.querySelector("button").disabled = false;
+    }
+
+    function poll(url) {
+      fetch(url, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (s) {
+        if (s.state === "running") {
+          stage("import");
+          title.textContent = "Importing: " + s.step;
+          setBar(0.4 + 0.6 * s.fraction);
+          eta.textContent = fmtTime(s.eta);
+          detail.textContent = Math.round(s.fraction * 100) + "% of the import done · " + s.elapsed + " s so far";
+          setTimeout(function () { poll(url); }, 600);
+        } else if (s.state === "done") {
+          stage("done");
+          box.classList.add("done");
+          setBar(1);
+          title.textContent = "Import complete";
+          eta.textContent = "";
+          detail.textContent = "Finished in " + s.elapsed + " seconds. Opening the summary…";
+          setTimeout(function () { window.location = s.done_url; }, 700);
+        } else {
+          fail(s.error);
+        }
+      }).catch(function () { setTimeout(function () { poll(url); }, 2000); });
+    }
+
+    var running = imp.getAttribute("data-running");
+    if (running) {
+      box.classList.remove("hidden");
+      poll(imp.getAttribute("data-status-base").replace("JOB", running));
+    }
+
+    imp.addEventListener("submit", function (e) {
+      if (!window.XMLHttpRequest || !window.FormData) return;   // plain form post still works
+      e.preventDefault();
+      var file = imp.querySelector('input[type="file"]').files[0];
+      if (!file) return;
+      imp.querySelector("button").disabled = true;
+      box.classList.remove("hidden", "error", "done");
+      stage("upload");
+      title.textContent = "Uploading the workbook…";
+      setBar(0);
+      var started = Date.now();
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", imp.getAttribute("action") || window.location.pathname);
+      xhr.setRequestHeader("X-Requested-With", "fetch");
+      xhr.upload.onprogress = function (ev) {
+        if (!ev.lengthComputable) return;
+        var f = ev.loaded / ev.total, secs = (Date.now() - started) / 1000;
+        var rate = ev.loaded / Math.max(secs, 0.001);
+        setBar(0.4 * f);
+        eta.textContent = secs > 0.5 && f < 1 ? fmtTime((ev.total - ev.loaded) / rate) : (f >= 1 ? "" : "estimating time left…");
+        detail.textContent = mb(ev.loaded) + " of " + mb(ev.total) + " uploaded (" + Math.round(f * 100) + "%)";
+        if (f >= 1) { title.textContent = "Upload complete, starting the import…"; }
+      };
+      xhr.onload = function () {
+        var data = {};
+        try { data = JSON.parse(xhr.responseText); } catch (err) { /* not JSON */ }
+        if (xhr.status === 200 && data.status_url) {
+          stage("import");
+          setBar(0.4);
+          poll(data.status_url);
+        } else {
+          fail(data.error || ("The server answered with an error (" + xhr.status + ")."));
+        }
+      };
+      xhr.onerror = function () { fail("The upload was interrupted. Check the internet connection and try again."); };
+      xhr.send(new FormData(imp));
+    });
+  }
 })();
+
