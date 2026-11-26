@@ -88,6 +88,21 @@ systemctl restart kjs-hrms
 
 echo "==> Setting up HTTPS (Caddy)"
 sed -e "s#@DOMAIN@#$DOMAIN#g" -e "s#@PORT@#$PORT#g" "$APP_DIR/deploy/Caddyfile" > /etc/caddy/Caddyfile
+# Main domain (e.g. example.com): also answer on www.example.com and redirect it, if www points here.
+case "$DOMAIN" in
+  www.*|*.sslip.io) ;;
+  *.*.*) ;;
+  *)
+    MYIP="$(curl -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]' || true)"
+    WWWIP="$(getent ahostsv4 "www.$DOMAIN" | awk 'NR==1 {print $1}' || true)"
+    if [ -n "$MYIP" ] && [ "$WWWIP" = "$MYIP" ]; then
+      printf '\nwww.%s {\n\tredir https://%s{uri} permanent\n}\n' "$DOMAIN" "$DOMAIN" >> /etc/caddy/Caddyfile
+      echo "   www.$DOMAIN redirects to $DOMAIN"
+    else
+      echo "   (www.$DOMAIN does not point to this server yet; run this script again after it does)"
+    fi
+    ;;
+esac
 systemctl enable caddy >/dev/null
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 
