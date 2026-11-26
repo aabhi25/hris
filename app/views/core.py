@@ -207,8 +207,9 @@ def home():
              text=f"Last backup {last_backup:%d-%m-%Y %H:%M}" if last_backup else "No backup yet"),
     ]
     attention = [c for c in checks if c["count"] and c["level"] in ("error", "warning")]
+    latest_month = con.execute("SELECT MAX(month) m FROM attendance").fetchone()["m"]
     return render_template("home.html", t=t, bill=bill, steps=steps, attention=attention, locked=locked,
-                           client=client, errors=errors)
+                           client=client, errors=errors, latest_month=latest_month)
 
 
 @bp.route("/search")

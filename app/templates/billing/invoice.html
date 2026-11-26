@@ -12,11 +12,11 @@
     <tr><th><b>Total wages</b></th><td class="num"><b>{{ bill.wages|inr }}</b></td></tr>
     <tr><th>EPF on wages @ {{ bill.epf_rate|pct }}</th><td class="num">{{ bill.epf|inr }}</td></tr>
     <tr><th>ESIC on total wages @ {{ bill.esic_rate|pct }}</th><td class="num">{{ bill.esic|inr }}</td></tr>
-    <tr><th>Service charges (Rs {{ bill.service_rate|inr }} per person per month)</th><td class="num">{{ bill.service|inr }}</td></tr>
+    <tr><th>Service charges (₹{{ bill.service_rate|inr }} per person per month)</th><td class="num">{{ bill.service|inr }}</td></tr>
     <tr><th><b>Taxable value</b></th><td class="num"><b>{{ bill.taxable|inr }}</b></td></tr>
     {% if bill.same_state %}<tr><th>CGST @ {{ (bill.gst_rate / 2)|pct }}</th><td class="num">{{ bill.cgst|inr }}</td></tr><tr><th>SGST @ {{ (bill.gst_rate / 2)|pct }}</th><td class="num">{{ bill.sgst|inr }}</td></tr>
     {% else %}<tr><th>IGST @ {{ bill.gst_rate|pct }}</th><td class="num">{{ bill.igst|inr }}</td></tr>{% endif %}
-    <tr><th><b>Invoice total (rounded)</b></th><td class="num" style="font-size:18px"><b>Rs {{ bill.total|inr }}</b></td></tr>
+    <tr><th><b>Invoice total (rounded)</b></th><td class="num" style="font-size:18px"><b>₹{{ bill.total|inr }}</b></td></tr>
     <tr><th colspan="2" class="small">{{ bill.total|words }}</th></tr>
   </table></div>
   <form class="card" method="post"><h2>Invoice details and payment</h2>

@@ -5,7 +5,7 @@
 <div class="actions"><div class="seg"><a href="{{ url_for('ledger.index', scope='month') }}" class="{{ 'on' if scope == 'month' }}">This month</a><a href="{{ url_for('ledger.index', scope='all') }}" class="{{ 'on' if scope == 'all' }}">All months</a></div>
 {% if can('operator') %}<a class="btn" href="{{ url_for('ledger.import_page') }}">{{ icon('upload', 16) }} Paste a list</a>
 <button class="btn primary" data-open="dlg-add">{{ icon('plus', 16) }} Add entry</button>{% endif %}</div></div>
-{% if sums %}<div class="kpis">{% for k, v in sums.items() %}<div class="kpi"><div class="k">{{ k }}</div><div class="v"><small>Rs</small> {{ v|inr }}</div></div>{% endfor %}</div>{% endif %}
+{% if sums %}<div class="kpis">{% for k, v in sums.items() %}<div class="kpi"><div class="k">{{ k }}</div><div class="v"><small>₹</small>{{ v|inr }}</div></div>{% endfor %}</div>{% endif %}
 <div class="card flush"><div class="table-wrap tall"><table class="data">
 <thead><tr><th>Wage month</th><th>Date</th><th>Code</th><th>Name</th><th>Type</th><th>Form</th><th>Particulars</th><th class="num">Amount</th><th></th></tr></thead>
 <tbody>{% for r in rows %}<tr>
@@ -19,7 +19,7 @@
   <div class="card-body"><div class="form-grid" style="grid-template-columns:1fr 1fr">
     <div class="field"><label>Employee code</label><input type="text" name="code" required></div>
     <div class="field"><label>Type</label><select name="entry_type">{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></div>
-    <div class="field"><label>Amount (Rs)</label><input type="text" name="amount" required></div>
+    <div class="field"><label>Amount (₹)</label><input type="text" name="amount" required></div>
     <div class="field"><label>Date</label><input type="date" name="entry_date" value="{{ today }}"></div>
     <div class="field"><label>Deduct from wages of</label><input type="month" name="wage_month" value="{{ sel_month[:7] }}"></div>
     <div class="field"><label>Approved by</label><input type="text" name="approved_by"></div>

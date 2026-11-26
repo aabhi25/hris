@@ -23,8 +23,8 @@
   {% endfor %}
   {% if is_new %}
   <fieldset><legend>Wage rate</legend><div class="form-grid">
-    {{ field('basic', 'Basic wage per month (Rs)', w.get('basic'), 'number', errors, True) }}
-    {{ field('vda', 'VDA per month (Rs)', w.get('vda', 0), 'number', errors, hint='0 if none') }}
+    {{ field('basic', 'Basic wage per month (₹)', w.get('basic'), 'number', errors, True) }}
+    {{ field('vda', 'VDA per month (₹)', w.get('vda', 0), 'number', errors, hint='0 if none') }}
     {{ field('rate_from', 'Rate applies from', w.get('rate_from'), 'month', errors, hint='Blank = joining month') }}
   </div></fieldset>
   {% endif %}

@@ -12,7 +12,7 @@
   </form>
 </div>
 {% for group, items in groups.items() %}
-<h2 style="margin-top:20px">{{ group }}</h2>
+<div class="section-title">{{ group }}</div>
 <div class="report-list">
   {% for key, r in items %}
   <div class="report">
@@ -29,7 +29,7 @@
   {% endfor %}
 </div>
 {% endfor %}
-<h2 style="margin-top:20px">Billing</h2>
+<div class="section-title">Billing</div>
 <div class="report-list">
   <div class="report"><div><b>Tax invoice</b></div><div class="muted small">Client invoice with GST, from the payroll.</div><div class="btn-row"><a class="btn sm" href="{{ url_for('billing.index') }}">Open billing</a></div></div>
   <div class="report"><div><b>GST summary</b></div><div class="muted small">Invoices, GST, TDS, payments and outstanding by month.</div><div class="btn-row"><a class="btn sm" href="{{ url_for('billing.gst') }}">View</a><a class="btn sm" href="{{ url_for('billing.gst', format='xlsx') }}">Excel</a></div></div>

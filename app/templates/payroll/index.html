@@ -8,19 +8,19 @@
 <div class="actions">
   <a class="btn" href="{{ url_for('reports.xlsx', key='wages') }}">{{ icon('download', 16) }} Excel</a>
   {% if sel_client_id and not lock and can('operator') %}
-  <form method="post" action="{{ url_for('payrun.lock') }}" data-confirm="Lock {{ sel_month|monthlong }}? After locking, attendance, OT and deductions for this month cannot change unless an administrator reopens it.">
-    {% if errors and can('admin') %}<label class="check small" style="display:inline-flex;margin-right:8px"><input type="checkbox" name="override" value="1"> Lock anyway</label>{% endif %}
+  <form class="lock-form" method="post" action="{{ url_for('payrun.lock') }}" data-confirm="Lock {{ sel_month|monthlong }}? After locking, attendance, OT and deductions for this month cannot change unless an administrator reopens it.">
+    {% if errors and can('admin') %}<label class="check" title="Administrators can lock even with blocking problems"><input type="checkbox" name="override" value="1"> Lock anyway</label>{% endif %}
     <button class="btn primary" {{ 'disabled' if errors and not can('admin') }}>{{ icon('lock', 16) }} Lock month</button></form>
   {% elif lock and can('admin') %}<button class="btn" data-open="dlg-unlock">{{ icon('unlock', 16) }} Reopen month</button>{% endif %}
 </div></div>
 <div class="kpis">
-  <div class="kpi"><div class="k">Workers</div><div class="v">{{ t.count }}</div></div>
-  <div class="kpi"><div class="k">Paid days</div><div class="v">{{ t.total_days|days }}</div></div>
-  <div class="kpi"><div class="k">Gross</div><div class="v"><small>Rs</small> {{ t.gross|inr }}</div></div>
-  <div class="kpi"><div class="k">PF</div><div class="v"><small>Rs</small> {{ t.pf|inr }}</div></div>
-  <div class="kpi"><div class="k">ESI</div><div class="v"><small>Rs</small> {{ t.esi|inr }}</div></div>
-  <div class="kpi"><div class="k">Other deductions</div><div class="v"><small>Rs</small> {{ (t.bus + t.advance_recovery + t.other_deduction)|inr }}</div></div>
-  <div class="kpi accent"><div class="k">Net payable</div><div class="v"><small>Rs</small> {{ t.net|inr }}</div></div>
+  <div class="kpi t-indigo"><div class="kico">{{ icon('users', 18) }}</div><div class="k">Workers</div><div class="v">{{ t.count }}</div></div>
+  <div class="kpi t-sky"><div class="kico">{{ icon('calendar', 18) }}</div><div class="k">Paid days</div><div class="v">{{ t.total_days|days }}</div></div>
+  <div class="kpi t-violet"><div class="kico">{{ icon('wallet', 18) }}</div><div class="k">Gross</div><div class="v"><small>₹</small>{{ t.gross|inr }}</div></div>
+  <div class="kpi t-rose"><div class="kico">{{ icon('file', 18) }}</div><div class="k">PF</div><div class="v"><small>₹</small>{{ t.pf|inr }}</div></div>
+  <div class="kpi t-amber"><div class="kico">{{ icon('file', 18) }}</div><div class="k">ESI</div><div class="v"><small>₹</small>{{ t.esi|inr }}</div></div>
+  <div class="kpi t-green"><div class="kico">{{ icon('wallet', 18) }}</div><div class="k">Other deductions</div><div class="v"><small>₹</small>{{ (t.bus + t.advance_recovery + t.other_deduction)|inr }}</div></div>
+  <div class="kpi accent"><div class="kico">{{ icon('calc', 18) }}</div><div class="k">Net payable</div><div class="v"><small>₹</small>{{ t.net|inr }}</div></div>
 </div>
 {% if client_locks %}<div class="card" style="margin-bottom:16px"><h3>Lock status by company</h3><div class="btn-row">{% for c in client_locks %}<span class="badge {{ 'ok' if c.locked_at else 'warn' }}">{{ c.name }}: {{ 'locked' if c.locked_at else 'open' }}</span>{% endfor %}</div></div>{% endif %}
   <details class="card flush" style="margin-bottom:16px" {{ 'open' if errors }}>

@@ -14,10 +14,29 @@ from reportlab.platypus import (KeepTogether, PageBreak, Paragraph, SimpleDocTem
 
 from .util import fmt_date, inr, parse_date, rupees_in_words, month_label
 
+# ---------------------------------------------------------------- fonts (Poppins, SIL Open Font License)
+from pathlib import Path as _Path
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.lib.fonts import addMapping
+
+_FONT_DIR = _Path(__file__).with_name("fonts")
+try:
+    for _name, _file in (("Poppins", "Poppins-Regular.ttf"), ("Poppins-Medium", "Poppins-Medium.ttf"),
+                         ("Poppins-SemiBold", "Poppins-SemiBold.ttf"), ("Poppins-Bold", "Poppins-Bold.ttf")):
+        pdfmetrics.registerFont(TTFont(_name, str(_FONT_DIR / _file)))
+    addMapping("Poppins", 0, 0, "Poppins")
+    addMapping("Poppins", 1, 0, "Poppins-SemiBold")
+    addMapping("Poppins", 0, 1, "Poppins")
+    addMapping("Poppins", 1, 1, "Poppins-SemiBold")
+    FONT, FONT_B = "Poppins", "Poppins-SemiBold"
+except Exception:  # fonts missing: fall back to the built-in PDF font
+    FONT, FONT_B = "Helvetica", "Helvetica-Bold"
+
 INK = colors.HexColor("#1f2937")
-GRID = colors.HexColor("#9ca3af")
-BAND = colors.HexColor("#eef2f7")
-HEAD = colors.HexColor("#dbe4f0")
+GRID = colors.HexColor("#b8bdc9")
+BAND = colors.HexColor("#f4f5fa")
+HEAD = colors.HexColor("#e9ebfb")
 
 
 def _fmt(v, kind):
@@ -138,15 +157,15 @@ def rows_xlsx(sheet: str, headers: list[str], rows: list[list]) -> bytes:
 
 def _styles(size=8):
     return dict(
-        title=ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=13, leading=16, textColor=INK, alignment=TA_CENTER),
-        sub=ParagraphStyle("s", fontName="Helvetica", fontSize=8.5, leading=11, textColor=INK, alignment=TA_CENTER),
-        label=ParagraphStyle("l", fontName="Helvetica-Bold", fontSize=size, leading=size + 2.5, textColor=INK),
-        body=ParagraphStyle("b", fontName="Helvetica", fontSize=size, leading=size + 2.5, textColor=INK),
-        cell=ParagraphStyle("c", fontName="Helvetica", fontSize=size, leading=size + 1.6, textColor=INK),
-        head=ParagraphStyle("h", fontName="Helvetica-Bold", fontSize=size, leading=size + 1.6, textColor=INK,
+        title=ParagraphStyle("t", fontName=FONT_B, fontSize=13, leading=16, textColor=INK, alignment=TA_CENTER),
+        sub=ParagraphStyle("s", fontName=FONT, fontSize=8.5, leading=11, textColor=INK, alignment=TA_CENTER),
+        label=ParagraphStyle("l", fontName=FONT_B, fontSize=size, leading=size + 2.5, textColor=INK),
+        body=ParagraphStyle("b", fontName=FONT, fontSize=size, leading=size + 2.5, textColor=INK),
+        cell=ParagraphStyle("c", fontName=FONT, fontSize=size, leading=size + 1.6, textColor=INK),
+        head=ParagraphStyle("h", fontName=FONT_B, fontSize=size, leading=size + 1.6, textColor=INK,
                             alignment=TA_CENTER),
-        right=ParagraphStyle("r", fontName="Helvetica", fontSize=size, leading=size + 1.6, textColor=INK, alignment=TA_RIGHT),
-        small=ParagraphStyle("sm", fontName="Helvetica", fontSize=7, leading=9, textColor=colors.HexColor("#4b5563")),
+        right=ParagraphStyle("r", fontName=FONT, fontSize=size, leading=size + 1.6, textColor=INK, alignment=TA_RIGHT),
+        small=ParagraphStyle("sm", fontName=FONT, fontSize=7, leading=9, textColor=colors.HexColor("#4b5563")),
     )
 
 
@@ -157,7 +176,7 @@ def _esc(s):
 def _footer(company):
     def draw(canvas, doc):
         canvas.saveState()
-        canvas.setFont("Helvetica", 7)
+        canvas.setFont(FONT, 7)
         canvas.setFillColor(colors.HexColor("#6b7280"))
         w, _h = doc.pagesize
         canvas.drawString(doc.leftMargin, 8 * mm, company or "")
@@ -195,7 +214,7 @@ def table_pdf(t, company="") -> bytes:
     numeric = {i for i, c in enumerate(t.columns) if c.kind in ("num", "int", "days", "hours")}
     data = [[Paragraph(_esc(c.label), st["head"]) for c in t.columns]]
     styles = [("GRID", (0, 0), (-1, -1), 0.35, GRID), ("BACKGROUND", (0, 0), (-1, 0), HEAD),
-              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("FONTSIZE", (0, 0), (-1, -1), t.font_size),
+              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("FONTSIZE", (0, 0), (-1, -1), t.font_size), ("FONTNAME", (0, 0), (-1, -1), FONT),
               ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
               ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 2)]
 
@@ -231,7 +250,7 @@ def table_pdf(t, company="") -> bytes:
         sig = RLTable([["Signature of contractor / authorised signatory",
                         "Certified by principal employer / representative"]],
                       colWidths=[doc.width / 2] * 2)
-        sig.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 28),
+        sig.setStyle(TableStyle([("FONTNAME", (0, 0), (-1, -1), FONT), ("FONTSIZE", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 28),
                                  ("ALIGN", (1, 0), (1, 0), "RIGHT")]))
         story.append(sig)
     doc.build(story, onFirstPage=_footer(company), onLaterPages=_footer(company))
@@ -308,7 +327,7 @@ def wage_slips_pdf(rows, settings, clients, pay_date=None, rates=None) -> bytes:
         mt.setStyle(tight)
         sig = RLTable([["Signature / thumb impression of workman", "For " + (settings.get("company_name") or "")]],
                       colWidths=[W / 2] * 2)
-        sig.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 7.5), ("TOPPADDING", (0, 0), (-1, -1), 12),
+        sig.setStyle(TableStyle([("FONTNAME", (0, 0), (-1, -1), FONT), ("FONTSIZE", (0, 0), (-1, -1), 7.5), ("TOPPADDING", (0, 0), (-1, -1), 12),
                                  ("ALIGN", (1, 0), (1, 0), "RIGHT")]))
         slip = KeepTogether(head + [info, Spacer(1, 1 * mm), mt, sig])
         story.append(slip)
@@ -444,7 +463,7 @@ def _card(settings, w, client, title, form, rows_extra, history=None, remarks=No
             data.append([month_label(m), _fmt(days, "days") if days is not None else "", inr(net) if net is not None else "", ""])
         ht = RLTable(data, colWidths=[W * 0.25] * 4)
         ht.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, GRID), ("BACKGROUND", (0, 0), (-1, 0), HEAD),
-                                ("FONTSIZE", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 3)]))
+                                ("FONTNAME", (0, 0), (-1, -1), FONT), ("FONTSIZE", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 3)]))
         story += [ht, Spacer(1, 5 * mm)]
     if cert:
         story.append(Paragraph("<b>Remarks / conduct:</b> " + _esc(remarks or ""), B))
@@ -454,7 +473,7 @@ def _card(settings, w, client, title, form, rows_extra, history=None, remarks=No
     story.append(Spacer(1, 16 * mm))
     sig = RLTable([["Signature of workman" if not cert else "Date: ____________",
                     "Signature of contractor\n" + (settings.get("signatory") or "")]], colWidths=[W / 2] * 2)
-    sig.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 9), ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+    sig.setStyle(TableStyle([("FONTNAME", (0, 0), (-1, -1), FONT), ("FONTSIZE", (0, 0), (-1, -1), 9), ("ALIGN", (1, 0), (1, 0), "RIGHT"),
                              ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     story.append(sig)
     doc.build(story)

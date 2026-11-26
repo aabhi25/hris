@@ -25,8 +25,8 @@
       {% if p %}<table class="kv" style="margin-top:14px">
         <tr><th>Paid days</th><td>{{ p.total_days|days }}</td></tr>
         <tr><th>Paid OT hours</th><td>{{ p.ot_paid_hours|days }}</td></tr>
-        <tr><th>Gross</th><td>Rs {{ p.gross|inr }}</td></tr>
-        <tr><th>Net</th><td>Rs {{ p.net|inr }}</td></tr>
+        <tr><th>Gross</th><td>₹{{ p.gross|inr }}</td></tr>
+        <tr><th>Net</th><td>₹{{ p.net|inr }}</td></tr>
       </table><p class="muted small">Figures before your changes.</p>{% endif %}
       {% if not locked and can('operator') %}
       <div class="form-actions" style="margin-top:14px"><button class="btn primary">Save</button><a class="btn" href="{{ url_for('attendance.index') }}">Cancel</a></div>

@@ -26,7 +26,7 @@
     <tr><th>Advance recovery</th><td class="num">{{ p.advance_recovery|inr }}</td></tr>
     <tr><th>Fine / damage / other</th><td class="num">{{ p.other_deduction|inr }}</td></tr>
     <tr><th><b>Total deductions</b></th><td class="num"><b>{{ p.total_deduction|inr }}</b></td></tr>
-    <tr><th><b>NET PAY</b></th><td class="num" style="font-size:18px"><b>Rs {{ p.net|inr }}</b></td></tr>
+    <tr><th><b>NET PAY</b></th><td class="num" style="font-size:18px"><b>₹{{ p.net|inr }}</b></td></tr>
   </table></div>
   <div class="card"><h2>Employer contributions and returns</h2><table class="kv calc-steps">
     <tr><th>EPS {{ r.eps_rate|pct }}<div class="formula">on {{ p.eps_wages|inr }} (ceiling {{ r.eps_ceiling|inr }})</div></th><td class="num">{{ p.eps|inr }}</td></tr>

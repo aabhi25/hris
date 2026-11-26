@@ -13,6 +13,12 @@
     });
   }
 
+  // Account menu: close on outside click or Escape.
+  document.querySelectorAll("details.usermenu").forEach(function (m) {
+    document.addEventListener("click", function (e) { if (m.open && !m.contains(e.target)) m.open = false; });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") m.open = false; });
+  });
+
   // Selects with data-autosubmit submit their form on change (top bar company / month).
   document.querySelectorAll("select[data-autosubmit]").forEach(function (s) {
     s.addEventListener("change", function () { s.form.submit(); });

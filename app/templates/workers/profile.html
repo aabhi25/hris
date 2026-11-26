@@ -15,7 +15,7 @@
         <span class="mono">{{ w.code }}</span><span>{{ w.client_name or 'No company' }}</span>
         <span>{{ w.department or '' }}</span><span>{{ w.designation or '' }}</span>
         <span>Joined {{ w.doj|date }}</span>
-        {% if rate %}<span>Rate Rs {{ (rate.basic + rate.vda)|inr }} / month</span>{% endif %}
+        {% if rate %}<span>Rate ₹{{ (rate.basic + rate.vda)|inr }} / month</span>{% endif %}
       </div>
     </div>
     <div class="btn-row">
@@ -70,7 +70,7 @@
       <tr><th>ESIC IP no.</th><td class="mono">{{ w.esic_ip or '' }}</td></tr>
       <tr><th>Bank account</th><td class="mono">{{ w.bank_account or '' }}</td></tr>
       <tr><th>IFSC</th><td class="mono">{{ w.ifsc or '' }}</td></tr>
-      <tr><th>Advance balance</th><td>Rs {{ balance|inr }}</td></tr>
+      <tr><th>Advance balance</th><td>₹{{ balance|inr }}</td></tr>
     </table></div>
   </div>
 </section>
@@ -129,7 +129,7 @@
 <section class="tabpane {{ 'on' if tab == 'advances' }}" id="tab-advances">
   <div class="split">
     <div class="card flush">
-      <div class="card-head"><h2>Advances and deductions</h2><span class="badge info">Advance balance Rs {{ balance|inr }}</span></div>
+      <div class="card-head"><h2>Advances and deductions</h2><span class="badge info">Advance balance ₹{{ balance|inr }}</span></div>
       <div class="table-wrap"><table class="data"><thead><tr><th>Wage month</th><th>Date</th><th>Type</th><th>Particulars</th><th class="num">Amount</th><th></th></tr></thead>
       <tbody>{% for l in ledger %}<tr><td>{{ l.wage_month|month }}</td><td>{{ l.entry_date|date }}</td><td>{{ l.entry_type }}</td><td>{{ l.particulars or '' }}</td><td class="num">{{ l.amount|inr }}</td>
         <td>{% if can('operator') %}<form method="post" action="{{ url_for('ledger.delete', lid=l.id) }}" data-confirm="Remove this entry?"><input type="hidden" name="next" value="{{ url_for('workers.profile', wid=w.id, tab='advances') }}"><button class="btn ghost sm">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>
@@ -141,7 +141,7 @@
       <input type="hidden" name="code" value="{{ w.code }}"><input type="hidden" name="next" value="{{ url_for('workers.profile', wid=w.id, tab='advances') }}">
       <div class="form-grid" style="grid-template-columns:1fr 1fr">
         <div class="field"><label>Type</label><select name="entry_type">{% for t in ['Advance Given','Advance Recovery','Bus Deduction','Fine','Damage/Loss Deduction','Other Deduction','Advance Opening Balance'] %}<option>{{ t }}</option>{% endfor %}</select></div>
-        <div class="field"><label>Amount (Rs)</label><input type="text" name="amount"></div>
+        <div class="field"><label>Amount (₹)</label><input type="text" name="amount"></div>
         <div class="field"><label>Date</label><input type="date" name="entry_date" value="{{ today }}"></div>
         <div class="field"><label>Deduct from wages of</label><input type="month" name="wage_month" value="{{ sel_month[:7] }}"></div>
         <div class="field wide"><label>Particulars</label><input type="text" name="particulars"></div>

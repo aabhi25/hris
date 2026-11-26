@@ -1,5 +1,5 @@
 {% macro field(name, label, value, kind='text', errors={}, required=False, options=None, hint=None, wide=False) %}
-<div class="field {{ 'wide' if wide or kind == 'textarea' }} {{ 'has-err' if errors.get(name) }}">
+<div class="field {{ 'wide' if wide }} {{ 'has-err' if errors.get(name) }}">
   {% if kind == 'bool' %}
   <label class="check"><input type="checkbox" name="{{ name }}" value="1" {{ 'checked' if value }}> {{ label }}</label>
   {% else %}

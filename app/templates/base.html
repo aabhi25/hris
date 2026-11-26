@@ -12,10 +12,10 @@
 {% set ep = request.endpoint or '' %}
 <div class="app">
   <aside class="side">
-    <div class="brand">
+    <a class="brand" href="{{ url_for('core.home') }}">
       <div class="brand-mark">KJS</div>
       <div class="brand-name">KJS HRMS<small>Payroll &amp; compliance</small></div>
-    </div>
+    </a>
     <nav class="nav">
       <a href="{{ url_for('core.home') }}" class="{{ 'on' if ep == 'core.home' }}">{{ icon('home') }} Home</a>
       <div class="nav-label">People</div>
@@ -29,36 +29,51 @@
       <a href="{{ url_for('billing.index') }}" class="{{ 'on' if ep.startswith('billing.') }}">{{ icon('receipt') }} Billing</a>
       {% if can('admin') %}
       <div class="nav-label">Admin</div>
-      <a href="{{ url_for('admin.settings') }}" class="{{ 'on' if ep in ('admin.settings','admin.rates','admin.lists') }}">{{ icon('settings') }} Settings</a>
+      <a href="{{ url_for('admin.settings') }}" class="{{ 'on' if ep in ('admin.settings','admin.rates','admin.lists','admin.import_workbook','admin.import_done') }}">{{ icon('settings') }} Settings</a>
       <a href="{{ url_for('admin.users') }}" class="{{ 'on' if ep == 'admin.users' }}">{{ icon('user') }} Users</a>
       <a href="{{ url_for('admin.backups') }}" class="{{ 'on' if ep == 'admin.backups' }}">{{ icon('download') }} Backups</a>
       <a href="{{ url_for('admin.log') }}" class="{{ 'on' if ep == 'admin.log' }}">{{ icon('history') }} Change log</a>
       {% endif %}
     </nav>
-    <div class="side-foot">{{ company }}<br><span style="opacity:.7">KJS HRMS {{ app_version }}</span></div>
+    <div class="side-foot"><b>{{ company }}</b>Version {{ app_version }}</div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <form class="sel" method="post" action="{{ url_for('core.select') }}">
+      <form class="context" method="post" action="{{ url_for('core.select') }}">
         <input type="hidden" name="next" value="{{ request.full_path }}">
-        <label for="sel-client">Company</label>
-        <select id="sel-client" name="client" data-autosubmit>
-          <option value="all" {{ 'selected' if not sel_client_id }}>All companies</option>
-          {% for c in all_clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == sel_client_id }}>{{ c.name }}</option>{% endfor %}
-        </select>
-        <label for="sel-month">Month</label>
-        <select id="sel-month" name="month" data-autosubmit>
-          {% for m in month_options %}<option value="{{ m }}" {{ 'selected' if m == sel_month }}>{{ m|monthlong }}</option>{% endfor %}
-        </select>
+        <label class="picker" title="Company">
+          {{ icon('building', 16) }}
+          <select name="client" data-autosubmit aria-label="Company">
+            <option value="all" {{ 'selected' if not sel_client_id }}>All companies</option>
+            {% for c in all_clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == sel_client_id }}>{{ c.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="picker" title="Month">
+          {{ icon('calendar', 16) }}
+          <select name="month" data-autosubmit aria-label="Month">
+            {% for m in month_options %}<option value="{{ m }}" {{ 'selected' if m == sel_month }}>{{ m|monthlong }}</option>{% endfor %}
+          </select>
+        </label>
       </form>
-      <form class="search" action="{{ url_for('core.search') }}">
-        {{ icon('search', 16) }}<input type="search" name="q" placeholder="Find worker: name, code, UAN, mobile" value="{{ request.args.q if ep == 'core.search' else '' }}">
+      <form class="search" action="{{ url_for('core.search') }}" role="search">
+        {{ icon('search', 16) }}<input type="search" name="q" placeholder="Search workers…" value="{{ request.args.q if ep == 'core.search' else '' }}" aria-label="Search workers">
       </form>
-      <div class="user-chip">{{ icon('user', 16) }} {{ g.user.full_name or g.user.username }}
-        <span class="badge grey">{{ g.user.role }}</span>
-        <a href="{{ url_for('admin.my_password') }}" class="btn ghost sm">Password</a>
-        <form method="post" action="{{ url_for('core.logout') }}"><button class="btn ghost sm">{{ icon('logout', 15) }} Sign out</button></form>
-      </div>
+      {% if g.user %}
+      {% set uname = g.user.full_name or g.user.username %}
+      <details class="usermenu">
+        <summary aria-label="Account menu">
+          <span class="avatar-sm">{{ (uname.split()|map('first')|join)[:2]|upper }}</span>
+          <span class="um-name"><b>{{ uname }}</b><span>{{ g.user.role }}</span></span>
+          <svg class="ic chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="um-panel">
+          <div class="um-head"><b>{{ uname }}</b><span>@{{ g.user.username }} · {{ g.user.role|capitalize }}</span></div>
+          <a class="um-item" href="{{ url_for('admin.my_password') }}">{{ icon('lock', 16) }} Change password</a>
+          {% if can('admin') %}<a class="um-item" href="{{ url_for('admin.users') }}">{{ icon('users', 16) }} Manage users</a>{% endif %}
+          <form method="post" action="{{ url_for('core.logout') }}"><button class="um-item danger">{{ icon('logout', 16) }} Sign out</button></form>
+        </div>
+      </details>
+      {% endif %}
     </header>
     <main class="page">
       {% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}

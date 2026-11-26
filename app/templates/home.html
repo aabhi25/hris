@@ -2,22 +2,23 @@
 {% block content %}
 <div class="page-head">
   <div><h1>{{ client.name if client else 'All companies' }} · {{ sel_month|monthlong }}</h1>
-  <div class="sub">{% if locked %}<span class="badge ok">{{ icon('lock', 13) }} Locked</span> Figures are frozen for this month.{% elif client %}<span class="badge warn">Open</span> Figures update as you import and edit.{% else %}Totals across all companies.{% endif %}</div></div>
+  <div class="sub">{% if locked %}<span class="badge ok">{{ icon('lock', 13) }} Locked</span> Figures are frozen for this month.{% elif client %}<span class="badge warn">Open</span> Figures update as you import and edit.{% else %}Totals across all companies.{% endif %}
+  {% if not t.count and latest_month and latest_month != sel_month %}<span>· No attendance for this month yet. <a href="#" onclick="var s=document.querySelector('select[name=month]');s.value='{{ latest_month }}';s.form.submit();return false">Go to {{ latest_month|monthlong }}</a></span>{% endif %}</div></div>
   <div class="actions"><a class="btn" href="{{ url_for('attendance.import_page', kind='attendance') }}">{{ icon('upload', 16) }} Import attendance</a>
   <a class="btn primary" href="{{ url_for('payrun.index') }}">{{ icon('calc', 16) }} Open payroll</a></div>
 </div>
 <div class="kpis">
-  <div class="kpi"><div class="k">Workers paid</div><div class="v">{{ t.count }}</div></div>
-  <div class="kpi"><div class="k">Paid days</div><div class="v">{{ t.total_days|days }}</div></div>
-  <div class="kpi"><div class="k">OT hours</div><div class="v">{{ t.ot_actual|days }}</div></div>
-  <div class="kpi"><div class="k">Gross wages</div><div class="v"><small>Rs</small> {{ t.gross|inr }}</div></div>
-  <div class="kpi"><div class="k">PF + ESI (employee)</div><div class="v"><small>Rs</small> {{ (t.pf + t.esi)|inr }}</div></div>
-  <div class="kpi accent"><div class="k">Net wages payable</div><div class="v"><small>Rs</small> {{ t.net|inr }}</div></div>
-  {% if bill %}<div class="kpi accent"><div class="k">Invoice total</div><div class="v"><small>Rs</small> {{ bill.total|inr }}</div></div>{% endif %}
+  <div class="kpi t-indigo"><div class="kico">{{ icon('users', 18) }}</div><div class="k">Workers paid</div><div class="v">{{ t.count }}</div></div>
+  <div class="kpi t-sky"><div class="kico">{{ icon('calendar', 18) }}</div><div class="k">Paid days</div><div class="v">{{ t.total_days|days }}</div></div>
+  <div class="kpi t-amber"><div class="kico">{{ icon('clock', 18) }}</div><div class="k">OT hours</div><div class="v">{{ t.ot_actual|days }}</div></div>
+  <div class="kpi t-violet"><div class="kico">{{ icon('wallet', 18) }}</div><div class="k">Gross wages</div><div class="v"><small>₹</small>{{ t.gross|inr }}</div></div>
+  <div class="kpi t-rose"><div class="kico">{{ icon('file', 18) }}</div><div class="k">PF + ESI (employee)</div><div class="v"><small>₹</small>{{ (t.pf + t.esi)|inr }}</div></div>
+  <div class="kpi accent"><div class="kico">{{ icon('calc', 18) }}</div><div class="k">Net wages payable</div><div class="v"><small>₹</small>{{ t.net|inr }}</div></div>
+  {% if bill %}<div class="kpi t-green"><div class="kico">{{ icon('receipt', 18) }}</div><div class="k">Invoice total</div><div class="v"><small>₹</small>{{ bill.total|inr }}</div></div>{% endif %}
 </div>
 <div class="split">
   <div class="card flush">
-    <div class="card-head"><h2>This month, step by step</h2></div>
+    <div class="card-head"><h2>This month, step by step</h2><span class="muted small" style="margin-left:auto">{{ steps|selectattr('ok', 'equalto', true)|list|length }} of {{ steps|length }} done</span></div>
     <ol class="steps">
     {% for s in steps %}
       <li class="{{ 'ok' if s.ok == true else ('bad' if s.ok == false else '') }}">
