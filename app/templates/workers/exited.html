@@ -1,0 +1,38 @@
+{% extends 'base.html' %}{% block title %}Exited workers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Workers</h1><div class="sub">Exited: everyone marked as left, with their exit date and EPFO status.</div></div>
+  <div class="actions">{% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.new') }}">{{ icon('plus', 16) }} Add worker</a>{% endif %}</div>
+</div>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name, code, UAN" data-filter="#xt">
+  {% include 'workers/_tabs.html' %}
+  <span class="muted small">Company follows the top bar.</span>
+</form>
+<div class="card flush">
+  <div class="card-head"><h2>Exited workers</h2><span class="badge grey">{{ rows|length }}</span>
+    {% set waiting = rows|selectattr('pf_applicable')|rejectattr('epf_exit_uploaded_on')|list %}
+    {% if waiting %}<div class="actions"><a class="btn sm" href="{{ url_for('workers.exits') }}">{{ icon('upload', 14) }} EPFO exit file</a></div>{% endif %}</div>
+  <div class="table-wrap tall"><table class="data" id="xt">
+    <thead><tr><th>Code</th><th>Name</th><th>Joined</th><th>Exit date</th><th>Reason</th><th>UAN</th><th>EPFO exit</th><th></th></tr></thead>
+    <tbody>{% for w in rows %}
+      <tr data-href="{{ url_for('workers.profile', wid=w.id) }}">
+        <td class="code">{{ w|wcode }}</td>
+        <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a>{% if not sel_client_id %}<div class="muted small">{{ w.client_name or '' }}</div>{% endif %}</td>
+        <td class="nowrap">{{ w.doj|date }}</td>
+        <td class="nowrap"><b>{{ w.dol|date }}</b></td>
+        <td>{% if w.exit_reason_code %}<span class="mono">{{ w.exit_reason_code }}</span> <span class="small">{{ short.get(w.exit_reason_code, '') }}</span>{% endif %}
+            {% if w.leaving_reason and w.leaving_reason != reasons.get(w.exit_reason_code, '').split(':')[0] %}<div class="muted small">{{ w.leaving_reason }}</div>{% endif %}</td>
+        <td class="code">{{ w.uan or '-' }}</td>
+        <td>{% if not w.pf_applicable %}<span class="badge grey">No PF</span>
+            {% elif w.epf_exit_uploaded_on %}<span class="badge ok">{{ icon('check', 12) }} Uploaded {{ w.epf_exit_uploaded_on|date }}</span>
+            {% elif not w.uan %}<span class="badge err">No UAN</span>
+            {% else %}<span class="badge warn">Waiting</span>{% endif %}</td>
+        <td class="nowrap"><a class="btn sm" href="{{ url_for('reports.service_certificate', wid=w.id) }}" target="_blank">{{ icon('printer', 14) }} Service certificate</a>
+          {% if can('operator') %}<form method="post" action="{{ url_for('workers.leave', wid=w.id) }}" style="display:inline" data-confirm="Undo the exit for {{ w.name }}? They will show as working again.">
+            <input type="hidden" name="undo" value="1"><input type="hidden" name="next" value="{{ url_for('workers.exited') }}"><button class="btn sm ghost">Undo exit</button></form>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="8"><div class="empty">{{ icon('users', 28) }}<div>No exited workers{{ ' matching "' ~ q ~ '"' if q }}.</div></div></td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

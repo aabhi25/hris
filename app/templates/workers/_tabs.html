@@ -1,0 +1,8 @@
+{# Workers tabs, shared by the list, Exits and Exited pages. `status` is the current tab. #}
+<div class="seg">
+  <a href="{{ url_for('workers.index', status='working') }}" class="{{ 'on' if status == 'working' }}">Working</a>
+  <a href="{{ url_for('workers.index', status='fix') }}" class="{{ 'on' if status == 'fix' }}">Needs fixing</a>
+  <a href="{{ url_for('workers.exits') }}" class="{{ 'on' if status == 'exits' }}">Exits{% if exits_count %} <span class="badge warn">{{ exits_count }}</span>{% endif %}</a>
+  <a href="{{ url_for('workers.exited') }}" class="{{ 'on' if status == 'exited' }}">Exited</a>
+  <a href="{{ url_for('workers.index', status='all') }}" class="{{ 'on' if status == 'all' }}">All</a>
+</div>

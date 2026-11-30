@@ -11,12 +11,7 @@
     {% for c in all_clients %}<option value="{{ c.id }}" {{ 'selected' if c.id|string == client_filter }}>{{ c.name }}</option>{% endfor %}
   </select>
   <input type="hidden" name="status" value="{{ status }}">
-  <div class="seg">
-    {% for k, l in [('working','Working'),('fix','Needs fixing'),('left','Left'),('all','All')] %}
-    <a href="{{ url_for('workers.index', status=k, client=client_filter, q=q) }}" class="{{ 'on' if status == k }}">{{ l }}</a>
-    {% endfor %}
-    <a href="{{ url_for('workers.exits') }}" class="{{ 'on' if status == 'exits' }}">Exits{% if exits_count %} <span class="badge warn">{{ exits_count }}</span>{% endif %}</a>
-  </div>
+  {% include 'workers/_tabs.html' %}
 </form>
 <div class="card flush"><div class="table-wrap tall"><table class="data" id="wt">
 <thead><tr><th>Sr</th><th>Code</th><th>Name</th><th>Company</th><th>Department</th><th>Designation</th><th>Joined</th><th class="num">Rate / month</th><th>Status</th></tr></thead>

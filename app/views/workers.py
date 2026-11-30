@@ -75,6 +75,8 @@ def index():
     month, cid = selected()
     q = (request.args.get("q") or "").strip()
     status = request.args.get("status", "working")
+    if status == "left":
+        return redirect(url_for("workers.exited"))
     client_filter = request.args.get("client", str(cid) if cid else "all")
     sql = ("SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id WHERE 1=1")
     p = []
@@ -286,6 +288,10 @@ def leave(wid):
                     "epf_exit_uploaded_on = NULL WHERE id = ?", (wid,))
         audit(con, "worker", wid, "rejoin")
         flash("Leaving date cleared: the worker is working again.", "ok")
+        con.commit()
+        nxt = request.form.get("next") or ""
+        if nxt.startswith("/") and not nxt.startswith("//"):
+            return redirect(nxt)
     else:
         dol = iso(form_value("dol"))
         if not dol:
@@ -419,3 +425,24 @@ def exits_uploaded():
     con.commit()
     flash(f"{len(ids)} exit(s) recorded as uploaded to EPFO.", "ok")
     return redirect(url_for("workers.exits"))
+
+
+@bp.route("/exited")
+def exited():
+    from ..exits import REASON_LABEL, REASON_SHORT, missing_workers, exit_file_rows
+    con = get_db()
+    _, cid = selected()
+    q = (request.args.get("q") or "").strip()
+    sql = ("SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id "
+           "WHERE w.dol IS NOT NULL AND w.dol <> ''")
+    p = []
+    if cid:
+        sql += " AND w.client_id = ?"
+        p.append(cid)
+    if q:
+        sql += " AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.uan LIKE ?)"
+        p += [f"%{q}%"] * 4
+    rows = [dict(r) for r in con.execute(sql + " ORDER BY w.dol DESC, w.name", p)]
+    exits_count = len(missing_workers(con, cid)["rows"]) + sum(r["ok"] for r in exit_file_rows(con, cid))
+    return render_template("workers/exited.html", rows=rows, q=q, status="exited", exits_count=exits_count,
+                           reasons=REASON_LABEL, short=REASON_SHORT)

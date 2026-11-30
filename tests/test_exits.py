@@ -88,3 +88,24 @@ def test_exit_flow(client):
     w2 = _db(client).execute("SELECT * FROM workers WHERE id = ?", (gone[1],)).fetchone()
     assert w2["exit_reason_code"] == "S" and w2["leaving_reason"] == "Retired early"
     assert exit_text(exit_file_rows(_db(client))).decode().endswith("#~#20/09/2026#~#S")
+
+
+def test_exited_tab(client):
+    con = _db(client)
+    wid, uan = con.execute("SELECT id, uan FROM workers WHERE uan IS NOT NULL AND uan <> '' LIMIT 1").fetchone()
+    nouan = con.execute("SELECT id FROM workers WHERE pf_applicable = 1 AND (uan IS NULL OR uan = '') LIMIT 1").fetchone()[0]
+    client.post("/workers/exits/mark", data={"wid": wid, "dol": "2026-09-25", "code": "C"})
+    client.post("/workers/exits/mark", data={"wid": nouan, "dol": "2026-09-20", "code": "C"})
+    page = client.get("/workers/exited").data.decode()
+    assert "Exited workers" in page and "25-09-2026" in page and "Waiting" in page and "No UAN" in page
+    client.post("/workers/exits/uploaded", data={"wid": [str(wid)]})
+    assert "Uploaded" in client.get("/workers/exited").data.decode()
+    # the old Left tab goes to Exited; tabs are on every workers page
+    assert client.get("/workers/?status=left").headers["Location"].endswith("/workers/exited")
+    for url in ("/workers/", "/workers/exits", "/workers/exited"):
+        assert 'href="/workers/exited"' in client.get(url).data.decode()
+    # undo returns the worker to working and leaves the Exited list
+    r = client.post(f"/workers/{wid}/leave", data={"undo": "1", "next": "/workers/exited"})
+    assert r.headers["Location"].endswith("/workers/exited")
+    w = _db(client).execute("SELECT dol, exit_reason_code, epf_exit_uploaded_on FROM workers WHERE id = ?", (wid,)).fetchone()
+    assert w["dol"] is None and w["exit_reason_code"] is None and w["epf_exit_uploaded_on"] is None

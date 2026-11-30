@@ -29,7 +29,7 @@ def client(tmp_path_factory):
     return c
 
 
-PAGES = ["/", "/workers/", "/workers/?status=fix", "/workers/?status=all", "/workers/new", "/clients/",
+PAGES = ["/", "/workers/", "/workers/?status=fix", "/workers/?status=all", "/workers/new", "/workers/exits", "/workers/exited", "/clients/",
          "/clients/1", "/clients/new", "/attendance/", "/attendance/import/attendance", "/attendance/import/overtime",
          "/advances/", "/advances/?scope=all", "/advances/import", "/payroll/", "/reports/", "/billing/",
          "/billing/gst", "/billing/1/2026-10-01", "/billing/1/2026-09-01", "/admin/settings", "/admin/rates",

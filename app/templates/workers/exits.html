@@ -5,12 +5,7 @@
   <div class="actions">{% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.new') }}">{{ icon('plus', 16) }} Add worker</a>{% endif %}</div>
 </div>
 <div class="filters">
-  <div class="seg">
-    {% for k, l in [('working','Working'),('fix','Needs fixing'),('left','Left'),('all','All')] %}
-    <a href="{{ url_for('workers.index', status=k) }}">{{ l }}</a>
-    {% endfor %}
-    <a href="{{ url_for('workers.exits') }}" class="on">Exits{% if m.rows|length + in_file %} <span class="badge warn">{{ m.rows|length + in_file }}</span>{% endif %}</a>
-  </div>
+  {% set exits_count = m.rows|length + in_file %}{% include 'workers/_tabs.html' %}
   <span class="muted small">Company follows the top bar.</span>
 </div>
 
