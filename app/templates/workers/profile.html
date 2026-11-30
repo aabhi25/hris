@@ -71,6 +71,12 @@
       <tr><th>PF</th><td>{{ 'Applicable' if w.pf_applicable else 'Not applicable' }}</td></tr>
       <tr><th>UAN</th><td class="mono">{{ w.uan or '' }}{% if w.pf_applicable and not w.uan %} <span class="badge warn">awaiting</span>{% endif %}</td></tr>
       {% if w.pf_applicable and not w.uan %}<tr><th>EPFO registration</th><td><a href="{{ url_for('registrations.index') }}">{% if w.epf_registered_on %}Uploaded {{ w.epf_registered_on|date }}, awaiting UAN{% else %}Not yet uploaded{% endif %}</a></td></tr>{% endif %}
+      {% if w.pf_member_id %}<tr><th>PF Member ID</th><td class="mono">{{ w.pf_member_id }}</td></tr>{% endif %}
+      {% if epfo %}<tr><th>On EPFO</th><td>
+        <span class="badge {{ 'ok' if (epfo.nomination_filed or '')|upper == 'YES' else 'warn' }}">Nomination {{ 'filed' if (epfo.nomination_filed or '')|upper == 'YES' else 'not filed' }}</span>
+        <span class="badge {{ 'ok' if (epfo.aadhaar_verified or '')|upper == 'YES' else 'err' }}">Aadhaar {{ 'verified' if (epfo.aadhaar_verified or '')|upper == 'YES' else 'not verified' }}</span>
+        <span class="badge {{ 'ok' if (epfo.face_auth or '')|upper == 'YES' else 'grey' }}">Face auth {{ 'done' if (epfo.face_auth or '')|upper == 'YES' else 'pending' }}</span>
+      </td></tr>{% endif %}
       <tr><th>ESI</th><td>{{ 'Applicable' if w.esi_applicable else 'Not applicable' }}</td></tr>
       <tr><th>ESIC IP no.</th><td class="mono">{{ w.esic_ip or '' }}</td></tr>
       <tr><th>Bank account</th><td class="mono">{{ w.bank_account or '' }}</td></tr>

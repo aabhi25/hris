@@ -8,7 +8,7 @@ The reports look like:
     Location : Haridwar
     Sr.No | Code | Name | 01 | 02 | ... | 30 | Present | OT
     Department : Materials
-    1 | 690000001 | RAM KUMAR | P | HL | ... | 26 | 0
+    1 | 690000001 | WORKER NAME | P | HL | ... | 26 | 0
 """
 from __future__ import annotations
 

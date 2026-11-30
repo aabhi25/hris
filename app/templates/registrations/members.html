@@ -1,0 +1,75 @@
+{% extends 'base.html' %}{% block title %}EPFO active members{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('registrations.index') }}">{{ icon('arrow-left', 14) }} PF registration</a></div>
+<div class="page-head"><div><h1>EPFO active members</h1>
+<div class="sub">Compare the workers in the app with EPFO's own list of members on KJS's PF account.
+{% if c.imported_at %}Last imported {{ c.imported_at[:16]|replace('T', ' ') }}.{% endif %}</div></div></div>
+
+{% if can('operator') %}
+<form method="post" enctype="multipart/form-data" class="card" style="margin-bottom:18px">
+  <div class="btn-row" style="justify-content:space-between">
+    <div><b>Import the latest list</b>
+      <div class="muted small">EPFO employer portal → Member → Active members → download. Upload the .zip as it is (or the .csv inside it).</div></div>
+    <div class="btn-row"><input type="file" name="file" accept=".zip,.csv" style="max-width:320px" required>
+      <button class="btn primary">{{ icon('upload', 16) }} Import</button></div>
+  </div>
+</form>
+{% endif %}
+
+{% if not c.imported_at %}
+<div class="card empty">{{ icon('file', 28) }}<div>No EPFO list imported yet.</div></div>
+{% else %}
+<div class="kpis">
+  <div class="kpi t-indigo"><div class="kico">{{ icon('users', 18) }}</div><div class="k">Members on EPFO</div><div class="v">{{ c.members }}</div></div>
+  <div class="kpi t-green"><div class="kico">{{ icon('check', 18) }}</div><div class="k">Matched to workers</div><div class="v">{{ c.matched }}</div></div>
+  <div class="kpi t-amber"><div class="kico">{{ icon('edit', 18) }}</div><div class="k">Differences</div><div class="v">{{ c.diffs|length }}</div></div>
+  <div class="kpi t-rose"><div class="kico">{{ icon('alert', 18) }}</div><div class="k">On EPFO, not in app</div><div class="v">{{ c.epfo_only|length }}</div></div>
+  <div class="kpi t-sky"><div class="kico">{{ icon('user', 18) }}</div><div class="k">In app, not on EPFO</div><div class="v">{{ c.app_only|length }}</div></div>
+  <div class="kpi t-violet"><div class="kico">{{ icon('file', 18) }}</div><div class="k">No nomination filed</div><div class="v">{{ c.no_nomination|length }}</div></div>
+</div>
+
+<form class="card flush" method="post" action="{{ url_for('registrations.epfo_members_apply') }}">
+  <div class="card-head"><h2>Differences between the app and EPFO</h2>
+    {% if c.suggested %}<span class="badge info">{{ c.suggested }} new UAN(s) found</span>{% endif %}
+    {% if c.diffs and can('operator') %}<div class="actions"><button class="btn primary">{{ icon('check', 16) }} Copy ticked values to the app</button></div>{% endif %}</div>
+  <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">
+    EPFO's details are Aadhaar-verified. Ticked rows are copied to the worker when you click the button.
+    <b>Dates of birth are listed but not ticked</b>: tick one only when you are sure.
+  </div>
+  <div class="table-wrap tall"><table class="data">
+    <thead><tr><th style="width:44px"><input type="checkbox" aria-label="Tick all" onclick="this.closest('table').querySelectorAll('input[name=pick]').forEach(function(c){c.checked=this.checked}.bind(this))"></th>
+      <th>Code</th><th>Worker</th><th>Field</th><th>In the app</th><th>On EPFO</th></tr></thead>
+    <tbody>{% for d in c.diffs %}{% set w = d.worker %}
+      <tr><td><input type="checkbox" name="pick" value="{{ w.id }}:{{ d.field }}" {{ 'checked' if d.default }} {{ 'disabled' if not can('operator') }}></td>
+        <td class="code">{{ w|wcode }}</td><td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a></td>
+        <td>{{ d.label }}{% if d.note %}<div class="small" style="color:{{ 'var(--err)' if not d.default else 'var(--ink-3)' }}">{{ d.note }}</div>{% endif %}</td>
+        <td class="muted">{{ d.shown_old }}</td><td><b>{{ d.shown_new }}</b></td></tr>
+    {% else %}<tr><td colspan="6"><div class="empty">{{ icon('check', 28) }}<div>The app agrees with EPFO for every matched worker.</div></div></td></tr>{% endfor %}</tbody>
+  </table></div>
+</form>
+
+<div class="grid g2" style="margin-top:18px">
+  <div class="card flush"><div class="card-head"><h2>On EPFO, not in the app</h2><span class="badge {{ 'err' if c.epfo_only else 'ok' }}">{{ c.epfo_only|length }}</span></div>
+    <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">Members on KJS's PF account that match no worker. Add them as workers, or check whether they have left (then exit them on the EPFO portal).</div>
+    <table class="data"><thead><tr><th>UAN</th><th>Name</th><th>Joined (EPFO)</th><th>Member ID</th></tr></thead><tbody>
+    {% for m in c.epfo_only %}<tr><td class="code">{{ m.uan }}</td><td><b>{{ m.name }}</b></td><td class="nowrap">{{ m.doj|date }}</td><td class="code small">{{ m.member_id or '' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">None.</td></tr>{% endfor %}</tbody></table></div>
+  <div class="card flush"><div class="card-head"><h2>In the app, not on EPFO</h2><span class="badge {{ 'warn' if c.app_only else 'ok' }}">{{ c.app_only|length }}</span></div>
+    <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">PF-applicable workers EPFO does not have. Register them from the <a href="{{ url_for('registrations.index') }}">PF registration</a> page.</div>
+    <table class="data"><thead><tr><th>Code</th><th>Name</th><th>Joined</th><th>UAN</th></tr></thead><tbody>
+    {% for w in c.app_only %}<tr><td class="code">{{ w|wcode }}</td><td><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a></td><td class="nowrap">{{ w.doj|date }}</td><td class="code">{{ w.uan or '-' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">None.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+
+<div class="grid g2" style="margin-top:18px">
+  <div class="card flush"><div class="card-head"><h2>No nomination filed</h2><span class="badge {{ 'warn' if c.no_nomination else 'ok' }}">{{ c.no_nomination|length }}</span></div>
+    <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">Each member should file an e-nomination on the EPFO member portal.</div>
+    <div class="table-wrap" style="max-height:360px"><table class="data"><thead><tr><th>Code</th><th>Name</th><th>UAN</th></tr></thead><tbody>
+    {% for w, m in c.no_nomination %}<tr><td class="code">{{ w|wcode }}</td><td><a href="{{ url_for('workers.profile', wid=w.id) }}">{{ w.name }}</a></td><td class="code">{{ m.uan }}</td></tr>{% else %}<tr><td colspan="3" class="empty">Everyone has filed.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card flush"><div class="card-head"><h2>Joining date differs</h2><span class="badge grey">{{ c.doj_diffs|length }}</span></div>
+    <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">For information: EPFO's joining date is the one it registered, which can be later than the actual start. Not copied.</div>
+    <div class="table-wrap" style="max-height:360px"><table class="data"><thead><tr><th>Code</th><th>Name</th><th>App</th><th>EPFO</th></tr></thead><tbody>
+    {% for d in c.doj_diffs %}<tr><td class="code">{{ d.worker|wcode }}</td><td>{{ d.worker.name }}</td><td class="nowrap">{{ d.app|date }}</td><td class="nowrap">{{ d.epfo|date }}</td></tr>{% else %}<tr><td colspan="4" class="empty">None.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endif %}
+{% endblock %}

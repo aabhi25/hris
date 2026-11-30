@@ -122,10 +122,12 @@ def profile(wid):
     rate = current_rate(con, wid, month)
     latest = current_rate(con, wid)
     have_docs = {d["doc_type"] for d in docs}
+    from ..epfo_members import status_for
+    epfo = status_for(con, w.get("uan"))
     return render_template("workers/profile.html", w=w, probs=probs, rates=rates, history=history,
                            ledger=ledger, docs=docs, log=log, rate=rate, latest=latest,
                            balance=advance_balance(con, wid), doc_types=DOC_TYPES, have_docs=have_docs,
-                           tab=request.args.get("tab", "overview"), today=dt.date.today().isoformat())
+                           tab=request.args.get("tab", "overview"), today=dt.date.today().isoformat(), epfo=epfo)
 
 
 def _read_form(con):

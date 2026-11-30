@@ -107,3 +107,47 @@ def save_numbers():
     if not saved and not problems:
         flash("Type at least one UAN to save.", "info")
     return redirect(url_for("registrations.index", scope=request.form.get("scope", "missing")))
+
+
+# ---------------------------------------------------------------- EPFO active members
+
+@bp.route("/epfo-members", methods=["GET", "POST"])
+def epfo_members():
+    from ..epfo_members import read_file, save, compare
+    from . import can
+    con = get_db()
+    if request.method == "POST":
+        if not can("operator"):
+            abort(403)
+        f = request.files.get("file")
+        if not f or not f.filename:
+            flash("Choose the Active Members file downloaded from the EPFO portal (.zip or .csv).", "error")
+            return redirect(url_for("registrations.epfo_members"))
+        try:
+            members = read_file(f.filename, f.read())
+        except Exception as exc:
+            flash(f"Could not read that file: {exc}", "error")
+            return redirect(url_for("registrations.epfo_members"))
+        res = save(con, members, f.filename)
+        con.commit()
+        flash(f"EPFO list imported: {res['members']} members. "
+              f"{res['member_ids']} PF Member ID(s) recorded on workers. Review the differences below.", "ok")
+        return redirect(url_for("registrations.epfo_members"))
+    _, cid = selected()
+    return render_template("registrations/members.html", c=compare(con, cid))
+
+
+@bp.route("/epfo-members/apply", methods=["POST"])
+@require("operator")
+def epfo_members_apply():
+    from ..epfo_members import apply
+    con = get_db()
+    picks = []
+    for v in request.form.getlist("pick"):
+        wid, _, field = v.partition(":")
+        if wid.isdigit():
+            picks.append((int(wid), field))
+    n = apply(con, picks)
+    con.commit()
+    flash(f"{n} change(s) copied from EPFO to the workers." if n else "Nothing was selected.", "ok" if n else "info")
+    return redirect(url_for("registrations.epfo_members"))

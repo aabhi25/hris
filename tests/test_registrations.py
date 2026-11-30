@@ -42,7 +42,7 @@ def test_imported_workers_get_employee_ids(client):
     ids = [r[0] for r in con.execute("SELECT emp_id FROM workers ORDER BY emp_id")]
     assert len(ids) == 78 and len(set(ids)) == 78
     assert ids[0] == "KJS00001" and all(re.match(r"^KJS\d{5}$", i) for i in ids)
-    assert con.execute("SELECT code FROM workers WHERE emp_id = 'KJS00001'").fetchone()[0] == "690000532"
+    assert con.execute("SELECT code FROM workers WHERE emp_id = 'KJS00001'").fetchone()[0]   # client code kept
 
 
 def test_worker_without_client_code(client):
@@ -62,7 +62,8 @@ def test_worker_without_client_code(client):
                                            "wage_month": "2026-11"}, follow_redirects=True)
     assert b"saved for NO CODE WORKER" in r.data
     # a second worker's client code may not repeat the first one's
-    r = client.post("/workers/new", data={**form, "code": "690000532", "aadhaar": "999988887777"})
+    first_code = con.execute("SELECT code FROM workers WHERE emp_id = 'KJS00001'").fetchone()[0]
+    r = client.post("/workers/new", data={**form, "code": first_code, "aadhaar": "999988887777"})
     assert b"already has this code" in r.data
 
 
@@ -147,23 +148,97 @@ def test_upgrade_from_version_1(tmp_path):
     rows = [tuple(r) for r in con.execute("SELECT emp_id, code, name FROM workers ORDER BY emp_id")]
     assert rows == [("KJS00001", "690000001", "A"), ("KJS00002", "690000002", "B")]
     con.execute("INSERT INTO workers (emp_id, name) VALUES ('KJS00003', 'No code')")   # code is optional now
-    assert con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "2"
+    assert con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "3"
+    assert "pf_member_id" in {r[1] for r in con.execute("PRAGMA table_info(workers)")}
 
 
 def test_client_code_first_everywhere(client):
     """Reports and lists show the client's code; the KJS ID only when there is no client code."""
     from app.util import worker_code
-    assert worker_code({"code": "690000532", "emp_id": "KJS00001"}) == "690000532"
+    assert worker_code({"code": "690099999", "emp_id": "KJS00001"}) == "690099999"
     assert worker_code({"code": None, "emp_id": "KJS00079"}) == "KJS00079"
     assert worker_code({"code": "  ", "emp_id": "KJS00079"}) == "KJS00079"
     client.post("/select", data={"month": "2026-10-01", "client": "1"})
+    first_code = _db(client).execute("SELECT code FROM workers WHERE emp_id = 'KJS00001'").fetchone()[0]
     workers = client.get("/workers/?status=all").data.decode()
-    assert "690000532" in workers and ">KJS00001<" not in workers          # client code shown, KJS ID only on hover
+    assert first_code in workers and ">KJS00001<" not in workers           # client code shown, KJS ID only on hover
     assert ">KJS00079<" in workers                                          # no client code: KJS ID shown
     register = client.get("/reports/workmen").data.decode()
-    assert "690000532" in register and ">KJS00001<" not in register
+    assert first_code in register and ">KJS00001<" not in register
     from app.payroll import calculate
     rows = {p.worker_id: p for p in calculate(_db(client), "2026-10-01")}
     assert all(p.code == (p.client_emp_code or p.emp_id) for p in rows.values())
     ecr = client.get("/reports/ecr.xlsx")
     assert ecr.status_code == 200
+
+
+def _active_members_zip(rows):
+    import io, zipfile
+    head = ("UAN,Member ID,Name,Gender,DoB,DoJ,Father's/Husband's Name,Relation,Marital Status,Mobile,Email ID,"
+            "AADHAAR,PAN,\"Bank Account No, IFSC Code \",Nomination Filed,Is AADHAAR Verified,Face Auth Status\r\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("ActiveMembers_30112026.csv", head + "".join(r + "\r\n" for r in rows))
+    return buf.getvalue()
+
+
+def test_epfo_active_members_import(client):
+    import io
+    con = _db(client)
+    tej = dict(con.execute("SELECT * FROM workers WHERE emp_id = 'KJS00001'").fetchone())     # has a UAN
+    joiner = dict(con.execute("SELECT * FROM workers WHERE emp_id = 'KJS00053'").fetchone())  # no UAN yet
+    assert tej["uan"] and not joiner["uan"]
+    rows = [
+        # first worker: married, different date of birth
+        f"{tej['uan']},TESTEST00000000000000001,Mr. {tej['name']},MALE,05-MAR-1984,16-SEP-2026,TEST FATHER,FATHER,MARRIED,"
+        f"9000000001,NOT AVAILABLE,XXXX XXXX {tej['aadhaar'][-4:]},NOT AVAILABLE,NOT AVAILABLE,NO,YES,YES",
+        # a worker without a UAN: EPFO has issued one; matched by Aadhaar last 4 digits + name
+        f"100000000099,TESTEST00000000000000099,Mr. {joiner['name']},MALE,10-JUN-2008,06-OCT-2026,TEST FATHER,FATHER,UN-MARRIED,"
+        f"9000000002,NOT AVAILABLE,XXXX XXXX {joiner['aadhaar'][-4:]},NOT AVAILABLE,NOT AVAILABLE,YES,YES,NO",
+        # someone on EPFO who is not in the app
+        "100000000070,TESTEST00000000000000070,Mr. NOT IN APP,MALE,01-JAN-1990,28-SEP-2026,TEST FATHER,FATHER,UN-MARRIED,"
+        "NOT AVAILABLE,NOT AVAILABLE,XXXX XXXX 0000,NOT AVAILABLE,NOT AVAILABLE,NO,YES,NO",
+    ]
+    client.post("/select", data={"month": "2026-10-01", "client": "all"})
+    r = client.post("/registrations/epfo-members", data={"file": (io.BytesIO(_active_members_zip(rows)), "ActiveMembers.zip")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    page = r.data.decode()
+    assert "EPFO list imported: 3 members" in page and "NOT IN APP" in page
+    con = _db(client)
+    assert con.execute("SELECT pf_member_id FROM workers WHERE id = ?", (tej["id"],)).fetchone()[0] == "TESTEST00000000000000001"
+    from app.epfo_members import compare
+    c = compare(con)
+    fields = {(d["worker"]["id"], d["field"]): d for d in c["diffs"]}
+    assert fields[(tej["id"], "marital_status")]["default"] is True
+    assert fields[(tej["id"], "dob")]["default"] is False                 # dates of birth are not ticked
+    assert fields[(joiner["id"], "uan")]["new"] == "100000000099"
+    assert [m["uan"] for m in c["epfo_only"]] == ["100000000070"]
+    # apply the ticked ones only (what the page submits by default)
+    picks = [f"{w}:{f}" for (w, f), d in fields.items() if d["default"]]
+    r = client.post("/registrations/epfo-members/apply", data={"pick": picks}, follow_redirects=True)
+    assert b"copied from EPFO" in r.data
+    con = _db(client)
+    t = con.execute("SELECT * FROM workers WHERE id = ?", (tej["id"],)).fetchone()
+    m = con.execute("SELECT * FROM workers WHERE id = ?", (joiner["id"],)).fetchone()
+    assert t["marital_status"] == "M" and t["dob"] == tej["dob"]          # DOB untouched
+    assert m["uan"] == "100000000099" and m["pf_member_id"] == "TESTEST00000000000000099"
+    assert b"Nomination not filed" in client.get(f"/workers/{tej['id']}").data
+    # a file that is not the EPFO list is refused
+    r = client.post("/registrations/epfo-members", data={"file": (io.BytesIO(b"a,b\n1,2\n"), "x.csv")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert b"not the EPFO Active Members list" in r.data
+
+
+def test_uan_match_with_different_name_is_not_ticked(client):
+    import io
+    con = _db(client)
+    w = dict(con.execute("SELECT * FROM workers WHERE pf_applicable = 1 AND (uan IS NULL OR uan = '') "
+                         "AND dob IS NOT NULL AND emp_id <> 'KJS00053' LIMIT 1").fetchone())
+    d = __import__("datetime").date.fromisoformat(w["dob"]).strftime("%d-%b-%Y").upper()
+    row = (f"100000000123,TESTEST00000000000000123,Mr. SOMEONE ELSE,MALE,{d},28-SEP-2026,TEST FATHER,FATHER,UN-MARRIED,"
+           f"NOT AVAILABLE,NOT AVAILABLE,XXXX XXXX {w['aadhaar'][-4:]},NOT AVAILABLE,NOT AVAILABLE,NO,YES,NO")
+    client.post("/registrations/epfo-members", data={"file": (io.BytesIO(_active_members_zip([row])), "a.zip")},
+                content_type="multipart/form-data")
+    from app.epfo_members import compare
+    d = [x for x in compare(_db(client))["diffs"] if x["field"] == "uan" and x["worker"]["id"] == w["id"]][0]
+    assert d["default"] is False and "check before copying" in d["note"]

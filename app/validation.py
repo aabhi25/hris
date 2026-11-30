@@ -49,7 +49,7 @@ def field_errors(w: dict) -> dict:
     if not ifsc:
         e["ifsc"] = "IFSC is required"
     elif not re.match(r"^[A-Z]{4}0[A-Z0-9]{6}$", ifsc):
-        e["ifsc"] = "IFSC must be 4 letters, then 0, then 6 letters or digits (e.g. SBIN0012852)"
+        e["ifsc"] = "IFSC must be 4 letters, then 0, then 6 letters or digits (e.g. SBIN0001234)"
     if not w.get("aadhaar"):
         e["aadhaar"] = "Aadhaar is required"
     elif not _digits(w["aadhaar"], 12):

@@ -100,9 +100,12 @@ def test_lock_and_reopen(client):
 
 
 def test_paste_import_and_edit(client):
+    from app.db import connect
+    code = connect(client.application.config["DATABASE"]).execute(
+        "SELECT code FROM workers WHERE emp_id = 'KJS00038'").fetchone()[0]
     text = ("Monthly Attendance Report from : 1st Nov 2026 : To : 30th Nov 2026\n"
             "Sr.No\tCode\tName\t" + "\t".join(f"{i:02d}" for i in range(1, 31)) + "\tPresent\n"
-            "1\t690001837\tWORKER ONE\t" + "\t".join(["P"] * 30) + "\t26\n"
+            "1\t" + code + "\tWORKER ONE\t" + "\t".join(["P"] * 30) + "\t26\n"
             "2\t999999999\tNOBODY\t" + "\t".join(["P"] * 30) + "\t26\n")
     r = client.post("/attendance/import/attendance", data={"text": text})
     assert r.status_code == 302
@@ -191,5 +194,5 @@ def test_viewer_cannot_write(client):
     viewer.post("/login", data={"username": "clerk", "password": "Viewer#2026"})
     assert viewer.get("/workers/").status_code == 200
     assert viewer.get("/workers/new").status_code == 403
-    assert viewer.post("/advances/add", data={"code": "690001837", "amount": "5"}).status_code == 403
+    assert viewer.post("/advances/add", data={"code": "KJS00001", "amount": "5"}).status_code == 403
     assert viewer.get("/admin/settings").status_code == 403

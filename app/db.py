@@ -79,6 +79,9 @@ def migrate(con) -> None:
     version = int(con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()["value"])
     if version < 2:
         _migrate_v2(con)
+        version = 2
+    if version < 3:
+        _migrate_v3(con)
 
 
 def _migrate_v2(con) -> None:
@@ -110,6 +113,14 @@ def _migrate_v2(con) -> None:
     con.execute("UPDATE workers SET relation = 'F' WHERE relation IS NULL OR relation = ''")
     con.execute("UPDATE workers SET marital_status = 'U' WHERE marital_status IS NULL OR marital_status = ''")
     con.execute("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
+    con.commit()
+
+
+def _migrate_v3(con) -> None:
+    """v3: PF Member ID on workers (the epfo_members table is created by the schema)."""
+    if "pf_member_id" not in _columns(con, "workers"):
+        con.execute("ALTER TABLE workers ADD COLUMN pf_member_id TEXT")
+    con.execute("UPDATE meta SET value = '3' WHERE key = 'schema_version'")
     con.commit()
 
 

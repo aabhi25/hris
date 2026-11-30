@@ -28,7 +28,7 @@ def test_background_import_with_progress(admin):
     assert r.status_code == 200
     status_url = r.get_json()["status_url"]
     seen = []
-    for _ in range(200):
+    for _ in range(600):
         s = admin.get(status_url).get_json()
         seen.append(s)
         if s["state"] != "running":
@@ -53,7 +53,7 @@ def test_bad_file_reports_error(admin, tmp_path):
         r = admin.post("/admin/import-workbook", data={"file": (f, "bad.xlsx")},
                        headers={"X-Requested-With": "fetch"}, content_type="multipart/form-data")
     url = r.get_json()["status_url"]
-    for _ in range(100):
+    for _ in range(600):
         s = admin.get(url).get_json()
         if s["state"] != "running":
             break

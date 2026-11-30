@@ -34,6 +34,7 @@
       {% if uan_missing %}<span class="badge warn">{{ uan_missing }} without UAN</span>{% endif %}</div>
     <div class="btn-row">
       <a class="btn sm" href="{{ url_for('registrations.index') }}">View</a>
+      <a class="btn sm" href="{{ url_for('registrations.epfo_members') }}">Active members</a>
       <a class="btn sm" href="{{ url_for('registrations.epfo_excel') }}">{{ icon('download', 14) }} Excel</a>
       <a class="btn sm primary" href="{{ url_for('registrations.epfo_file') }}">{{ icon('download', 14) }} Upload .txt</a>
     </div>

@@ -2,7 +2,8 @@
 {% block content %}
 <div class="crumb"><a href="{{ url_for('reports.index') }}">{{ icon('arrow-left', 14) }} Reports</a></div>
 <div class="page-head"><div><h1>EPFO UAN registration</h1>
-<div class="sub">Workers without a UAN. Download the EPFO upload file, register them on the PF portal, then type the UANs you get back.</div></div></div>
+<div class="sub">Workers without a UAN. Download the EPFO upload file, register them on the PF portal, then type the UANs you get back.</div></div>
+<div class="actions"><a class="btn" href="{{ url_for('registrations.epfo_members') }}">{{ icon('users', 16) }} EPFO active members</a></div></div>
 
 
 <div class="filters">

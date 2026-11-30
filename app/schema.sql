@@ -101,7 +101,8 @@ CREATE TABLE IF NOT EXISTS workers (
     marital_status    TEXT DEFAULT 'U',  -- U unmarried, M married, W widowed, D divorced (EPFO)
     qualification     TEXT,
     email             TEXT,
-    epf_registered_on TEXT,          -- date marked as registered with EPFO
+    epf_registered_on TEXT,          -- date the EPFO registration file was uploaded
+    pf_member_id      TEXT,          -- PF account number (Member ID) from EPFO
     esic_registered_on TEXT,
     register_sr       INTEGER,       -- Sr. no. in Form XVII / register
     dol               TEXT,          -- date of leaving
@@ -222,6 +223,28 @@ CREATE TABLE IF NOT EXISTS audit_log (
     entity_id TEXT,
     action    TEXT NOT NULL,
     details   TEXT
+);
+
+-- Latest "Active Members" list downloaded from the EPFO employer portal.
+CREATE TABLE IF NOT EXISTS epfo_members (
+    uan              TEXT PRIMARY KEY,
+    member_id        TEXT,
+    name             TEXT,
+    gender           TEXT,
+    dob              TEXT,
+    doj              TEXT,
+    father_name      TEXT,
+    relation         TEXT,
+    marital_status   TEXT,
+    mobile           TEXT,
+    email            TEXT,
+    aadhaar_last4    TEXT,
+    pan              TEXT,
+    bank             TEXT,
+    nomination_filed TEXT,
+    aadhaar_verified TEXT,
+    face_auth        TEXT,
+    imported_at      TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS ix_att_month   ON attendance(month);

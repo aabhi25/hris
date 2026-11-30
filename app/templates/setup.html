@@ -10,7 +10,7 @@
     {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat if cat != 'message' else 'info' }}">{{ m }}</div>{% endfor %}{% endwith %}
     <div class="field"><label>Setup code</label><input type="text" name="setup_code" autocomplete="off" autofocus placeholder="Shown at the end of the server setup">
       <div class="hint">It stops anyone else creating the first account.</div></div>
-    <div class="field"><label>Your name</label><input type="text" name="full_name" placeholder="e.g. Anil Upreti"></div>
+    <div class="field"><label>Your name</label><input type="text" name="full_name" placeholder="Your full name"></div>
     <div class="field"><label>Username</label><input type="text" name="username" autocomplete="username"></div>
     <div class="field"><label>Password</label><input type="password" name="password" autocomplete="new-password" placeholder="8+ characters, letters and numbers"></div>
     <div class="field"><label>Repeat password</label><input type="password" name="password2" autocomplete="new-password"></div>
