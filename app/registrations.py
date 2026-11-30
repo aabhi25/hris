@@ -55,15 +55,17 @@ def _wage_at_joining(con, w) -> int:
     return int(round((row["basic"] or 0) + (row["vda"] or 0))) if row else 0
 
 
-def _scope_sql(scope: str, month: str, client_id, flag_col: str, applicable_col: str):
+def _scope_sql(scope: str, month: str, client_id, number_col: str, applicable_col: str):
+    """scope 'missing': still working and without the number (any joining month);
+    scope 'month': everyone who joined in the month, with or without the number."""
     sql = (f"SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id "
-           f"WHERE w.{applicable_col} = 1 AND (w.dol IS NULL OR w.dol = '' OR w.dol >= ?)")
-    p = [month]
+           f"WHERE w.{applicable_col} = 1")
+    p = []
     if scope == "month":
         sql += " AND w.doj >= ? AND w.doj <= ?"
         p += [month, f"{month[:7]}-{days_in_month(month):02d}"]
-    else:   # everyone not yet registered, any joining month
-        sql += f" AND (w.{flag_col} IS NULL OR w.{flag_col} = '')"
+    else:
+        sql += f" AND (w.{number_col} IS NULL OR w.{number_col} = '') AND (w.dol IS NULL OR w.dol = '')"
     if client_id:
         sql += " AND w.client_id = ?"
         p.append(client_id)
@@ -72,8 +74,8 @@ def _scope_sql(scope: str, month: str, client_id, flag_col: str, applicable_col:
 
 # ---------------------------------------------------------------- EPFO
 
-def epfo_rows(con, month: str, client_id=None, scope: str = "month") -> list[dict]:
-    sql, p = _scope_sql(scope, month, client_id, "epf_registered_on", "pf_applicable")
+def epfo_rows(con, month: str, client_id=None, scope: str = "missing") -> list[dict]:
+    sql, p = _scope_sql(scope, month, client_id, "uan", "pf_applicable")
     out = []
     for w in con.execute(sql, p).fetchall():
         w = dict(w)
@@ -159,7 +161,7 @@ ESIC_HEADERS = ["Employee ID", "Client code", "Name (as on Aadhaar)", "Father / 
                 "Bank account", "IFSC", "Monthly wages", "Permanent address", "Local address", "Company"]
 
 
-def esic_rows(con, month: str, client_id=None, scope: str = "month") -> list[dict]:
+def esic_rows(con, month: str, client_id=None, scope: str = "missing") -> list[dict]:
     sql, p = _scope_sql(scope, month, client_id, "esic_ip", "esi_applicable")
     out = []
     for w in con.execute(sql, p).fetchall():

@@ -18,8 +18,8 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 def _args():
     month, cid = selected()
-    scope = request.values.get("scope", "month")
-    return month, cid, scope if scope in ("month", "pending") else "month"
+    scope = request.values.get("scope", "missing")
+    return month, cid, scope if scope in ("month", "missing") else "missing"
 
 
 def _tag(con, month, cid):
@@ -37,16 +37,9 @@ def index():
     tab = request.args.get("tab", "epfo")
     epfo = epfo_rows(con, month, cid, scope)
     esic = esic_rows(con, month, cid, scope)
-    sql = ("SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id "
-           "WHERE w.pf_applicable = 1 AND (w.uan IS NULL OR w.uan = '') AND (w.dol IS NULL OR w.dol = '')")
-    p = []
-    if cid:
-        sql += " AND w.client_id = ?"
-        p.append(cid)
-    awaiting_uan = con.execute(sql + " ORDER BY w.doj, w.name", p).fetchall()
+    counts = dict(uan=len(epfo_rows(con, month, cid, "missing")), esic=len(esic_rows(con, month, cid, "missing")))
     return render_template("registrations/index.html", tab=tab, scope=scope, epfo=epfo, esic=esic,
-                           awaiting_uan=awaiting_uan, headers=EPFO_HEADERS,
-                           in_file=sum(1 for r in epfo if r["ok"]))
+                           counts=counts, headers=EPFO_HEADERS, in_file=sum(1 for r in epfo if r["ok"]))
 
 
 @bp.route("/epfo.txt")
@@ -86,8 +79,8 @@ def mark_epfo():
         con.execute("UPDATE workers SET epf_registered_on = ? WHERE id = ? AND pf_applicable = 1", (today, wid))
         audit(con, "worker", wid, "epf_registered", {"on": today})
     con.commit()
-    flash(f"{len(ids)} worker(s) marked as registered with EPFO. Enter the UANs below when EPFO sends them.", "ok")
-    return redirect(url_for("registrations.index", tab="epfo", scope=request.form.get("scope", "month")))
+    flash(f"{len(ids)} worker(s) marked as uploaded to EPFO today. Type their UANs in the list when EPFO issues them.", "ok")
+    return redirect(url_for("registrations.index", tab="epfo", scope=request.form.get("scope", "missing")))
 
 
 @bp.route("/numbers", methods=["POST"])
@@ -129,4 +122,4 @@ def save_numbers():
     if not saved and not problems:
         flash("Type at least one number to save.", "info")
     return redirect(url_for("registrations.index", tab="epfo" if kind == "uan" else "esic",
-                            scope=request.form.get("scope", "month")))
+                            scope=request.form.get("scope", "missing")))

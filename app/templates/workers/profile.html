@@ -70,7 +70,7 @@
     <div class="card"><h2>Statutory and bank</h2><table class="kv">
       <tr><th>PF</th><td>{{ 'Applicable' if w.pf_applicable else 'Not applicable' }}</td></tr>
       <tr><th>UAN</th><td class="mono">{{ w.uan or '' }}{% if w.pf_applicable and not w.uan %} <span class="badge warn">awaiting</span>{% endif %}</td></tr>
-      <tr><th>EPFO registration</th><td>{% if w.epf_registered_on %}Done {{ w.epf_registered_on|date }}{% elif w.pf_applicable %}<a href="{{ url_for('registrations.index') }}">Pending</a>{% endif %}</td></tr>
+      {% if w.pf_applicable and not w.uan %}<tr><th>EPFO registration</th><td><a href="{{ url_for('registrations.index') }}">{% if w.epf_registered_on %}Uploaded {{ w.epf_registered_on|date }}, awaiting UAN{% else %}Not yet uploaded{% endif %}</a></td></tr>{% endif %}
       <tr><th>ESI</th><td>{{ 'Applicable' if w.esi_applicable else 'Not applicable' }}</td></tr>
       <tr><th>ESIC IP no.</th><td class="mono">{{ w.esic_ip or '' }}</td></tr>
       <tr><th>Bank account</th><td class="mono">{{ w.bank_account or '' }}</td></tr>

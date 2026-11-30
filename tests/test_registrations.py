@@ -80,8 +80,8 @@ def test_epfo_file_format(client):
         assert f[10] == "INDIAN" and f[14] == "N" and f[19] == "N" and f[26] == ""
     # the screen and downloads work
     assert client.get("/registrations/").status_code == 200
-    assert client.get("/registrations/?tab=esic&scope=pending").status_code == 200
-    assert client.get("/registrations/epfo.txt").data == text.encode()
+    assert client.get("/registrations/?tab=esic&scope=month").status_code == 200
+    assert client.get("/registrations/epfo.txt?scope=month").data == text.encode()
     assert client.get("/registrations/epfo.xlsx").data[:2] == b"PK"
     assert client.get("/registrations/esic.xlsx").data[:2] == b"PK"
 
@@ -98,12 +98,25 @@ def test_epfo_matches_real_upload(client):
             assert [ours[t[28]][i] for i in rule_cols] == [t[i] for i in rule_cols], t[2]
 
 
+def test_default_list_is_workers_without_uan(client):
+    con = _db(client)
+    missing = epfo_rows(con, "2026-10-01", None)          # default scope: without a UAN
+    expected = {r[0] for r in con.execute(
+        "SELECT id FROM workers WHERE pf_applicable = 1 AND (uan IS NULL OR uan = '') AND (dol IS NULL OR dol = '')")}
+    assert {r["worker"]["id"] for r in missing} == expected and len(expected) >= 8
+    assert all(r["fields"][0] == "" for r in missing)       # nobody in the file has a UAN
+    lines = client.get("/registrations/epfo.txt").data.decode().split("\r\n")
+    assert len(lines) == sum(r["ok"] for r in missing)
+    page = client.get("/registrations/").data.decode()
+    assert "Workers without a UAN" in page and page.count('placeholder="Enter UAN"') == len(expected)
+
+
 def test_mark_registered_and_enter_numbers(client):
     con = _db(client)
     wid = con.execute("SELECT id FROM workers WHERE emp_id = 'KJS00079'").fetchone()[0]
     client.post("/select", data={"month": "2026-11-01", "client": "all"})
     r = client.post("/registrations/epfo/mark", data={"wid": [str(wid)]}, follow_redirects=True)
-    assert b"marked as registered" in r.data
+    assert b"marked as uploaded to EPFO" in r.data
     r = client.post("/registrations/numbers", data={"kind": "uan", f"n_{wid}": "1234"}, follow_redirects=True)
     assert b"must be 12 digits" in r.data
     r = client.post("/registrations/numbers", data={"kind": "uan", f"n_{wid}": "101999888777"}, follow_redirects=True)
@@ -113,6 +126,8 @@ def test_mark_registered_and_enter_numbers(client):
     w = _db(client).execute("SELECT uan, esic_ip, epf_registered_on, esic_registered_on FROM workers WHERE id = ?",
                             (wid,)).fetchone()
     assert w["uan"] == "101999888777" and w["esic_ip"] == "6100000001" and w["epf_registered_on"] and w["esic_registered_on"]
+    # with a UAN the worker leaves the default list
+    assert wid not in {r["worker"]["id"] for r in epfo_rows(_db(client), "2026-11-01", None)}
 
 
 def test_upgrade_from_version_1(tmp_path):
