@@ -82,6 +82,9 @@ def migrate(con) -> None:
         version = 2
     if version < 3:
         _migrate_v3(con)
+        version = 3
+    if version < 4:
+        _migrate_v4(con)
 
 
 def _migrate_v2(con) -> None:
@@ -121,6 +124,16 @@ def _migrate_v3(con) -> None:
     if "pf_member_id" not in _columns(con, "workers"):
         con.execute("ALTER TABLE workers ADD COLUMN pf_member_id TEXT")
     con.execute("UPDATE meta SET value = '3' WHERE key = 'schema_version'")
+    con.commit()
+
+
+def _migrate_v4(con) -> None:
+    """v4: EPFO exit reason code and upload date on workers."""
+    cols = _columns(con, "workers")
+    for c in ("exit_reason_code", "epf_exit_uploaded_on"):
+        if c not in cols:
+            con.execute(f"ALTER TABLE workers ADD COLUMN {c} TEXT")
+    con.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
     con.commit()
 
 

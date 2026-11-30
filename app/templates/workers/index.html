@@ -15,6 +15,7 @@
     {% for k, l in [('working','Working'),('fix','Needs fixing'),('left','Left'),('all','All')] %}
     <a href="{{ url_for('workers.index', status=k, client=client_filter, q=q) }}" class="{{ 'on' if status == k }}">{{ l }}</a>
     {% endfor %}
+    <a href="{{ url_for('workers.exits') }}" class="{{ 'on' if status == 'exits' }}">Exits{% if exits_count %} <span class="badge warn">{{ exits_count }}</span>{% endif %}</a>
   </div>
 </form>
 <div class="card flush"><div class="table-wrap tall"><table class="data" id="wt">

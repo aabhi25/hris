@@ -148,7 +148,7 @@ def test_upgrade_from_version_1(tmp_path):
     rows = [tuple(r) for r in con.execute("SELECT emp_id, code, name FROM workers ORDER BY emp_id")]
     assert rows == [("KJS00001", "690000001", "A"), ("KJS00002", "690000002", "B")]
     con.execute("INSERT INTO workers (emp_id, name) VALUES ('KJS00003', 'No code')")   # code is optional now
-    assert con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "3"
+    assert con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "4"
     assert "pf_member_id" in {r[1] for r in con.execute("PRAGMA table_info(workers)")}
 
 

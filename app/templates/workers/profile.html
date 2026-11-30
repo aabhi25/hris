@@ -204,7 +204,10 @@
   <div class="card-head"><h2>Mark {{ w.name }} as left</h2></div>
   <div class="card-body">
     <div class="field"><label>Date of leaving</label><input type="date" name="dol" value="{{ today }}"></div>
-    <div class="field" style="margin-top:12px"><label>Reason</label><input type="text" name="reason" placeholder="e.g. Resigned"></div>
+    <div class="field" style="margin-top:12px"><label>Reason (EPFO)</label><select name="code">
+      <option value="C">C · Cessation: resigned or left (short service)</option><option value="S">S · Superannuation</option>
+      <option value="R">R · Retirement</option><option value="D">D · Death in service</option><option value="P">P · Permanent disablement</option></select></div>
+    <div class="field" style="margin-top:12px"><label>Note (optional)</label><input type="text" name="reason" placeholder="e.g. Resigned, moved to another city"></div>
     <p class="muted small" style="margin-top:10px">The worker stays in all registers and past payroll. Nothing is deleted.</p>
   </div>
   <div class="card-body btn-row" style="border-top:1px solid var(--line)"><button class="btn danger">Mark as left</button><button type="button" class="btn" data-close>Cancel</button></div>

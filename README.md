@@ -11,6 +11,7 @@ uses it in a browser from any computer or phone.
 | Area | Screens |
 |---|---|
 | Workers | Automatic employee ID (KJS00001…), optional client code, searchable list, a profile per worker (details, wage history, pay history, attendance, advances, documents, change log), joining and leaving |
+| Exits (Workers tab) | Workers on the previous attendance sheet but missing from the latest one, with their last working day; Mark exit (date + EPFO reason code); EPFO bulk exit file `UAN#~#DD/MM/YYYY#~#Reason` (.txt and Excel), mark as uploaded |
 | EPFO active members | Import the Active Members list from the EPFO portal: PF Member IDs, nomination / Aadhaar / face-auth status, differences to copy into the app (dates of birth only when ticked), members on EPFO but not in the app and the reverse |
 | PF registration (under Reports) | Workers without a UAN, the EPFO bulk registration upload file for them (.txt in the portal's `#~#` format, and Excel), mark as uploaded, enter the UANs that come back |
 | Clients | Principal employers, billing terms, GST state |

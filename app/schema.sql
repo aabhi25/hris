@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS workers (
     register_sr       INTEGER,       -- Sr. no. in Form XVII / register
     dol               TEXT,          -- date of leaving
     leaving_reason    TEXT,
+    exit_reason_code  TEXT,          -- EPFO exit reason (C = cessation / resigned, S, R, D, P)
+    epf_exit_uploaded_on TEXT,       -- date the EPFO bulk exit file with this worker was uploaded
     notes             TEXT,
     created_at        TEXT NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at        TEXT NOT NULL DEFAULT (datetime('now','localtime'))

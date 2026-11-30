@@ -1,0 +1,80 @@
+{% extends 'base.html' %}{% block title %}Exits{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Workers</h1><div class="sub">Exits: workers missing from the latest attendance sheet, and the EPFO exit file.</div></div>
+  <div class="actions">{% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.new') }}">{{ icon('plus', 16) }} Add worker</a>{% endif %}</div>
+</div>
+<div class="filters">
+  <div class="seg">
+    {% for k, l in [('working','Working'),('fix','Needs fixing'),('left','Left'),('all','All')] %}
+    <a href="{{ url_for('workers.index', status=k) }}">{{ l }}</a>
+    {% endfor %}
+    <a href="{{ url_for('workers.exits') }}" class="on">Exits{% if m.rows|length + in_file %} <span class="badge warn">{{ m.rows|length + in_file }}</span>{% endif %}</a>
+  </div>
+  <span class="muted small">Company follows the top bar.</span>
+</div>
+
+<div class="card flush">
+  <div class="card-head"><h2>Missing from the latest attendance sheet</h2><span class="badge {{ 'warn' if m.rows else 'ok' }}">{{ m.rows|length }}</span>
+    {% if m.latest %}<span class="muted small" style="margin-left:auto">On the {{ m.previous|monthlong }} sheet, not on the {{ m.latest|monthlong }} sheet</span>{% endif %}</div>
+  {% if not m.latest or not m.previous %}
+  <div class="empty">{{ icon('calendar', 28) }}<div>Two months of attendance are needed to compare. Import the next attendance sheet first.</div></div>
+  {% else %}
+  <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">
+    The last working day is the last day the {{ m.previous|monthlong }} sheet shows the worker present (P, HF or OD). Check it, choose the reason, then click <b>Mark exit</b>.
+    If someone is only on long leave, leave them: they drop off this list when they appear on a sheet again.
+  </div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Code</th><th>Name</th><th>Joined</th><th>UAN</th><th class="num">Worked in {{ m.previous|month }}</th><th style="width:160px">Last working day</th><th style="width:190px">Reason (EPFO)</th><th></th></tr></thead>
+    <tbody>{% for r in m.rows %}{% set w = r.worker %}
+      <tr>
+        <td class="code">{{ w|wcode }}</td>
+        <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a>{% if not sel_client_id %}<div class="muted small">{{ w.client_name or '' }}</div>{% endif %}</td>
+        <td class="nowrap">{{ w.doj|date }}</td>
+        <td class="code">{{ w.uan or '-' }}</td><td class="num">{{ r.worked_days }} days</td>
+        {% if can('operator') %}
+        <td><input form="exit-{{ w.id }}" type="date" name="dol" value="{{ r.last_day or '' }}" required></td>
+        <td><select form="exit-{{ w.id }}" name="code" title="EPFO exit reason">{% for c, l in reasons %}<option value="{{ c }}" title="{{ l }}">{{ c }} · {{ short[c] }}</option>{% endfor %}</select></td>
+        <td><form id="exit-{{ w.id }}" method="post" action="{{ url_for('workers.mark_exit') }}"
+                  data-confirm="Mark {{ w.name }} as left? They stay in all registers and past payroll.">
+              <input type="hidden" name="wid" value="{{ w.id }}"><button class="btn sm danger">Mark exit</button></form></td>
+        {% else %}
+        <td class="nowrap">{{ r.last_day|date }}</td><td></td><td></td>
+        {% endif %}
+      </tr>
+    {% else %}<tr><td colspan="8"><div class="empty">{{ icon('check', 28) }}<div>Everyone on the {{ m.previous|monthlong }} sheet is also on the {{ m.latest|monthlong }} sheet.</div></div></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</div>
+
+<div class="card flush">
+  <div class="card-head"><h2>EPFO exit file</h2><span class="badge {{ 'ok' if in_file else 'grey' }}">{{ in_file }} in the file</span>
+    {% if f|length - in_file %}<span class="badge err">{{ f|length - in_file }} without UAN</span>{% endif %}
+    <div class="actions">
+      <a class="btn {{ 'primary' if in_file else 'disabled' }}" href="{{ url_for('workers.exit_file') }}">{{ icon('download', 16) }} EPFO exit file (.txt)</a>
+      <a class="btn {{ '' if in_file else 'disabled' }}" href="{{ url_for('workers.exit_excel') }}">{{ icon('download', 16) }} Excel</a>
+    </div></div>
+  <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">
+    Workers marked as left who have not been exited on EPFO yet. The file has one line per worker: <span class="mono">UAN#~#DD/MM/YYYY#~#Reason</span>.
+    Upload it on the EPFO portal (Member → Exit → Bulk), then click <b>Mark as uploaded</b>.
+    File the ECR for the worker's last month of wages first: EPFO expects the exit date to come after the last contribution.
+  </div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Code</th><th>Name</th><th>Company</th><th>UAN</th><th>Exit date</th><th>Reason</th><th>Status</th></tr></thead>
+    <tbody>{% for r in f %}{% set w = r.worker %}
+      <tr><td class="code">{{ w|wcode }}</td><td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a></td>
+        <td>{{ w.client_name or '' }}</td><td class="code">{{ r.uan or '-' }}</td><td class="nowrap">{{ r.date }}</td>
+        <td><span class="mono">{{ r.code }}</span> <span class="muted small">{{ dict(reasons).get(r.code, '') }}</span></td>
+        <td>{% if r.ok %}<span class="badge ok">{{ icon('check', 12) }} In the file</span>{% else %}<span class="badge err">{{ r.problem }}</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="7"><div class="empty">{{ icon('check', 28) }}<div>No exits waiting to be sent to EPFO.</div></div></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if in_file and can('operator') %}
+  <form method="post" action="{{ url_for('workers.exits_uploaded') }}" class="card-body btn-row" style="border-top:1px solid var(--line)"
+        data-confirm="Record that the exit file with these {{ in_file }} worker(s) was uploaded to EPFO today?">
+    {% for r in f if r.ok %}<input type="hidden" name="wid" value="{{ r.worker.id }}">{% endfor %}
+    <button class="btn">{{ icon('upload', 16) }} Mark as uploaded</button>
+    <span class="muted small">They then leave this list.</span>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

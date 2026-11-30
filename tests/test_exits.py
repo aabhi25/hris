@@ -1,0 +1,90 @@
+"""Workers missing from the latest attendance sheet, marking exits, the EPFO bulk exit file."""
+import json
+
+import pytest
+
+from app import create_app
+from app.db import connect
+from app.exits import last_working_day, missing_workers, exit_file_rows, exit_text
+from app.importer import import_workbook
+from tests.test_workbook_match import WB
+
+pytestmark = pytest.mark.skipif(not WB.exists(), reason="workbook not available")
+
+
+def test_last_working_day():
+    days = ["P"] * 10 + ["WO", "P", "HL", "A", "A"] + [""] * 16
+    assert last_working_day(days, "2026-09-01") == "2026-09-12"          # last P, not the holiday after it
+    assert last_working_day(["A", "HL", "A"], "2026-09-01") == "2026-09-02"   # nothing worked: last paid day
+    assert last_working_day(["A", "WO"], "2026-09-01") is None
+    assert last_working_day(["P"] * 31, "2026-09-01") == "2026-09-30"
+
+
+@pytest.fixture()
+def client(tmp_path):
+    app = create_app(tmp_path, testing=True)
+    app.config["CSRF_ENABLED"] = False
+    con = connect(app.config["DATABASE"])
+    import_workbook(con, str(WB), log=lambda *a: None)
+    con.close()
+    c = app.test_client()
+    c.get("/setup")
+    c.post("/setup", data={"username": "admin", "password": "Secret#2026", "password2": "Secret#2026",
+                           "setup_code": (tmp_path / "setup-code.txt").read_text().strip()})
+    c.post("/select", data={"month": "2026-10-01", "client": "all"})
+    return c
+
+
+def _db(c):
+    return connect(c.application.config["DATABASE"])
+
+
+def test_exit_flow(client):
+    con = _db(client)
+    # take two September workers off the October sheet: they should be listed as missing
+    gone = [r[0] for r in con.execute(
+        "SELECT a.worker_id FROM attendance a JOIN attendance b ON b.worker_id = a.worker_id AND b.month = '2026-10-01' "
+        "JOIN workers w ON w.id = a.worker_id WHERE a.month = '2026-09-01' AND w.uan IS NOT NULL AND w.uan <> '' "
+        "ORDER BY a.worker_id LIMIT 2")]
+    con.execute(f"DELETE FROM attendance WHERE month = '2026-10-01' AND worker_id IN ({gone[0]}, {gone[1]})")
+    con.commit()
+    m = missing_workers(con)
+    assert m["latest"] == "2026-10-01" and m["previous"] == "2026-09-01"
+    listed = {r["worker"]["id"]: r for r in m["rows"]}
+    assert set(gone) <= set(listed)
+    days = json.loads(con.execute("SELECT days FROM attendance WHERE worker_id = ? AND month = '2026-09-01'",
+                                  (gone[0],)).fetchone()[0])
+    assert listed[gone[0]]["last_day"] == last_working_day(days, "2026-09-01")
+
+    page = client.get("/workers/exits").data.decode()
+    assert "Missing from the latest attendance sheet" in page and "Mark exit" in page
+    assert "Exits" in client.get("/workers/").data.decode()
+
+    # mark one as left, with the date shown
+    r = client.post("/workers/exits/mark", data={"wid": gone[0], "dol": listed[gone[0]]["last_day"], "code": "C"},
+                    follow_redirects=True)
+    assert b"marked as left" in r.data
+    con = _db(client)
+    w = con.execute("SELECT * FROM workers WHERE id = ?", (gone[0],)).fetchone()
+    assert w["dol"] == listed[gone[0]]["last_day"] and w["exit_reason_code"] == "C"
+    assert gone[0] not in {r["worker"]["id"] for r in missing_workers(con)["rows"]}
+
+    # the EPFO exit file: UAN#~#DD/MM/YYYY#~#C, no header, CRLF between lines, nothing after the last
+    rows = exit_file_rows(con)
+    assert [r["worker"]["id"] for r in rows] == [gone[0]]
+    d = listed[gone[0]]["last_day"]
+    expected = f"{w['uan']}#~#{d[8:10]}/{d[5:7]}/{d[:4]}#~#C"
+    assert exit_text(rows).decode() == expected
+    assert client.get("/workers/exits/epfo.txt").data.decode() == expected
+    assert client.get("/workers/exits/epfo.xlsx").data[:2] == b"PK"
+
+    # after upload it leaves the file
+    r = client.post("/workers/exits/uploaded", data={"wid": [str(gone[0])]}, follow_redirects=True)
+    assert b"recorded as uploaded" in r.data
+    assert exit_file_rows(_db(client)) == []
+
+    # leaving from the profile also uses an EPFO reason code
+    client.post(f"/workers/{gone[1]}/leave", data={"dol": "2026-09-20", "code": "S", "reason": "Retired early"})
+    w2 = _db(client).execute("SELECT * FROM workers WHERE id = ?", (gone[1],)).fetchone()
+    assert w2["exit_reason_code"] == "S" and w2["leaving_reason"] == "Retired early"
+    assert exit_text(exit_file_rows(_db(client))).decode().endswith("#~#20/09/2026#~#S")

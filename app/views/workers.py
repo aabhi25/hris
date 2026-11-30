@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import secrets
 from pathlib import Path
@@ -102,8 +103,10 @@ def index():
         if status == "fix" and not probs["fix"]:
             continue
         rows.append(w)
+    from ..exits import missing_workers, exit_file_rows
+    exits_count = len(missing_workers(con, cid)["rows"]) + sum(r["ok"] for r in exit_file_rows(con, cid))
     return render_template("workers/index.html", rows=rows, q=q, status=status, client_filter=client_filter,
-                           counts=counts)
+                           counts=counts, exits_count=exits_count)
 
 
 @bp.route("/<int:wid>")
@@ -279,7 +282,8 @@ def leave(wid):
     con = get_db()
     get_worker(con, wid)
     if request.form.get("undo"):
-        con.execute("UPDATE workers SET dol = NULL, leaving_reason = NULL WHERE id = ?", (wid,))
+        con.execute("UPDATE workers SET dol = NULL, leaving_reason = NULL, exit_reason_code = NULL, "
+                    "epf_exit_uploaded_on = NULL WHERE id = ?", (wid,))
         audit(con, "worker", wid, "rejoin")
         flash("Leaving date cleared: the worker is working again.", "ok")
     else:
@@ -287,9 +291,8 @@ def leave(wid):
         if not dol:
             flash("Enter the date of leaving.", "error")
             return redirect(url_for("workers.profile", wid=wid))
-        con.execute("UPDATE workers SET dol = ?, leaving_reason = ? WHERE id = ?",
-                    (dol, form_value("reason"), wid))
-        audit(con, "worker", wid, "leave", {"dol": dol, "reason": form_value("reason")})
+        from ..exits import mark_exit as do_mark
+        do_mark(con, wid, dol, form_value("code") or "C", form_value("reason"))
         flash("Marked as left. The service certificate is ready under Documents.", "ok")
     con.commit()
     return redirect(url_for("workers.profile", wid=wid))
@@ -346,3 +349,73 @@ def delete_doc(wid, did):
         con.commit()
         flash("Document removed.", "ok")
     return redirect(url_for("workers.profile", wid=wid, tab="documents"))
+
+
+# ---------------------------------------------------------------- exits
+
+@bp.route("/exits")
+def exits():
+    from ..exits import missing_workers, exit_file_rows, EXIT_REASONS, REASON_SHORT
+    con = get_db()
+    _, cid = selected()
+    m = missing_workers(con, cid)
+    f = exit_file_rows(con, cid)
+    counts = {"fix": sum(1 for w in con.execute("SELECT * FROM workers WHERE dol IS NULL OR dol = ''")
+                         if worker_problems(con, dict(w))["fix"])}
+    return render_template("workers/exits.html", m=m, f=f, reasons=EXIT_REASONS, short=REASON_SHORT,
+                           in_file=sum(r["ok"] for r in f),
+                           counts=counts, status="exits", client_filter=str(cid) if cid else "all", q="")
+
+
+@bp.route("/exits/mark", methods=["POST"])
+@require("operator")
+def mark_exit():
+    from ..exits import mark_exit as do_mark
+    con = get_db()
+    wid = request.form.get("wid", type=int)
+    dol = iso(form_value("dol"))
+    if not wid or not dol:
+        flash("Enter the last working day.", "error")
+        return redirect(url_for("workers.exits"))
+    w = con.execute("SELECT name FROM workers WHERE id = ?", (wid,)).fetchone()
+    if do_mark(con, wid, dol, form_value("code") or "C"):
+        con.commit()
+        flash(f"{w['name']} marked as left on {dt.date.fromisoformat(dol):%d-%m-%Y}. "
+              f"They are now in the EPFO exit file below.", "ok")
+    return redirect(url_for("workers.exits"))
+
+
+@bp.route("/exits/epfo.txt")
+def exit_file():
+    from ..exits import exit_file_rows, exit_text
+    con = get_db()
+    _, cid = selected()
+    rows = exit_file_rows(con, cid)
+    audit(con, "epfo", "exit_file", "export", {"rows": sum(r["ok"] for r in rows), "client": cid})
+    con.commit()
+    return send_file(io.BytesIO(exit_text(rows)), mimetype="text/plain", as_attachment=True,
+                     download_name=f"EPFO-exit-bulk_{dt.date.today():%Y-%m-%d}.txt")
+
+
+@bp.route("/exits/epfo.xlsx")
+def exit_excel():
+    from ..exits import exit_file_rows, exit_xlsx
+    con = get_db()
+    _, cid = selected()
+    return send_file(io.BytesIO(exit_xlsx(exit_file_rows(con, cid))), as_attachment=True,
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                     download_name=f"EPFO-exit-bulk_{dt.date.today():%Y-%m-%d}.xlsx")
+
+
+@bp.route("/exits/uploaded", methods=["POST"])
+@require("operator")
+def exits_uploaded():
+    con = get_db()
+    today = dt.date.today().isoformat()
+    ids = [int(x) for x in request.form.getlist("wid") if x.isdigit()]
+    for wid in ids:
+        con.execute("UPDATE workers SET epf_exit_uploaded_on = ? WHERE id = ?", (today, wid))
+        audit(con, "worker", wid, "epf_exit_uploaded", {"on": today})
+    con.commit()
+    flash(f"{len(ids)} exit(s) recorded as uploaded to EPFO.", "ok")
+    return redirect(url_for("workers.exits"))
