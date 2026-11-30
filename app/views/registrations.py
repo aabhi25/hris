@@ -1,4 +1,4 @@
-"""Registrations: EPFO bulk UAN registration file, ESIC pending list, entering returned numbers."""
+"""PF registration: EPFO bulk UAN registration file and entering the UANs that come back."""
 from __future__ import annotations
 
 import datetime as dt
@@ -8,7 +8,7 @@ import re
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 
 from ..db import get_db, audit
-from ..registrations import epfo_rows, epfo_text, epfo_xlsx, esic_rows, esic_xlsx, EPFO_HEADERS
+from ..registrations import epfo_rows, epfo_text, epfo_xlsx, EPFO_HEADERS
 from ..util import month_label
 from . import require, selected
 
@@ -34,12 +34,10 @@ def _tag(con, month, cid):
 def index():
     con = get_db()
     month, cid, scope = _args()
-    tab = request.args.get("tab", "epfo")
     epfo = epfo_rows(con, month, cid, scope)
-    esic = esic_rows(con, month, cid, scope)
-    counts = dict(uan=len(epfo_rows(con, month, cid, "missing")), esic=len(esic_rows(con, month, cid, "missing")))
-    return render_template("registrations/index.html", tab=tab, scope=scope, epfo=epfo, esic=esic,
-                           counts=counts, headers=EPFO_HEADERS, in_file=sum(1 for r in epfo if r["ok"]))
+    missing = epfo if scope == "missing" else epfo_rows(con, month, cid, "missing")
+    return render_template("registrations/index.html", scope=scope, epfo=epfo, missing_count=len(missing),
+                           headers=EPFO_HEADERS, in_file=sum(1 for r in epfo if r["ok"]))
 
 
 @bp.route("/epfo.txt")
@@ -61,14 +59,6 @@ def epfo_excel():
                      download_name=f"UAN-Bulk-Registration-File_{_tag(con, month, cid)}.xlsx")
 
 
-@bp.route("/esic.xlsx")
-def esic_excel():
-    con = get_db()
-    month, cid, scope = _args()
-    return send_file(io.BytesIO(esic_xlsx(esic_rows(con, month, cid, scope))), mimetype=XLSX, as_attachment=True,
-                     download_name=f"ESIC-registration-details_{_tag(con, month, cid)}.xlsx")
-
-
 @bp.route("/epfo/mark", methods=["POST"])
 @require("operator")
 def mark_epfo():
@@ -80,18 +70,14 @@ def mark_epfo():
         audit(con, "worker", wid, "epf_registered", {"on": today})
     con.commit()
     flash(f"{len(ids)} worker(s) marked as uploaded to EPFO today. Type their UANs in the list when EPFO issues them.", "ok")
-    return redirect(url_for("registrations.index", tab="epfo", scope=request.form.get("scope", "missing")))
+    return redirect(url_for("registrations.index", scope=request.form.get("scope", "missing")))
 
 
 @bp.route("/numbers", methods=["POST"])
 @require("operator")
 def save_numbers():
-    """Save UANs or ESIC IP numbers typed into the list."""
+    """Save the UANs typed into the list."""
     con = get_db()
-    kind = request.form.get("kind")
-    if kind not in ("uan", "esic"):
-        abort(400)
-    col, length, label = ("uan", 12, "UAN") if kind == "uan" else ("esic_ip", 10, "ESIC IP number")
     saved, problems = 0, []
     for key, value in request.form.items():
         if not key.startswith("n_") or not key[2:].isdigit():
@@ -103,23 +89,21 @@ def save_numbers():
         w = con.execute("SELECT name FROM workers WHERE id = ?", (wid,)).fetchone()
         if not w:
             continue
-        if not (v.isdigit() and len(v) == length):
-            problems.append(f"{w['name']}: {label} must be {length} digits")
+        if not (v.isdigit() and len(v) == 12):
+            problems.append(f"{w['name']}: UAN must be 12 digits")
             continue
-        if con.execute(f"SELECT 1 FROM workers WHERE {col} = ? AND id <> ?", (v, wid)).fetchone():
-            problems.append(f"{w['name']}: that {label} belongs to another worker")
+        if con.execute("SELECT 1 FROM workers WHERE uan = ? AND id <> ?", (v, wid)).fetchone():
+            problems.append(f"{w['name']}: that UAN belongs to another worker")
             continue
-        extra = ", esic_registered_on = COALESCE(esic_registered_on, ?)" if kind == "esic" else \
-                ", epf_registered_on = COALESCE(epf_registered_on, ?)"
-        con.execute(f"UPDATE workers SET {col} = ?{extra} WHERE id = ?", (v, dt.date.today().isoformat(), wid))
-        audit(con, "worker", wid, "update", {col: [None, v]})
+        con.execute("UPDATE workers SET uan = ?, epf_registered_on = COALESCE(epf_registered_on, ?) WHERE id = ?",
+                    (v, dt.date.today().isoformat(), wid))
+        audit(con, "worker", wid, "update", {"uan": [None, v]})
         saved += 1
     con.commit()
     if saved:
-        flash(f"{saved} {label}(s) saved.", "ok")
+        flash(f"{saved} UAN(s) saved.", "ok")
     for p in problems:
         flash(p, "error")
     if not saved and not problems:
-        flash("Type at least one number to save.", "info")
-    return redirect(url_for("registrations.index", tab="epfo" if kind == "uan" else "esic",
-                            scope=request.form.get("scope", "missing")))
+        flash("Type at least one UAN to save.", "info")
+    return redirect(url_for("registrations.index", scope=request.form.get("scope", "missing")))

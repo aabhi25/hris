@@ -11,7 +11,7 @@ uses it in a browser from any computer or phone.
 | Area | Screens |
 |---|---|
 | Workers | Automatic employee ID (KJS00001…), optional client code, searchable list, a profile per worker (details, wage history, pay history, attendance, advances, documents, change log), joining and leaving |
-| PF & ESIC registration | EPFO bulk UAN registration upload file (.txt in the portal's `#~#` format, and Excel) for new joiners, mark as registered, enter the UANs and ESIC IP numbers that come back |
+| PF registration | Workers without a UAN, the EPFO bulk registration upload file for them (.txt in the portal's `#~#` format, and Excel), mark as uploaded, enter the UANs that come back |
 | Clients | Principal employers, billing terms, GST state |
 | Monthly work | Import the client's attendance and OT sheets (upload or paste, with a preview), advances and deductions, the payroll run with checks, month locking |
 | Reports | Form XVII register of wages, muster roll, OT, advances and fines registers, workmen register, wage slips, bank advice, EPFO ECR text file, ESIC upload, employment card, service certificate. Each is available as PDF and Excel. |

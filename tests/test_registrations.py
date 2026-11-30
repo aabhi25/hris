@@ -1,4 +1,4 @@
-"""Employee IDs, optional client codes, EPFO UAN registration file, ESIC numbers, schema upgrade."""
+"""Employee IDs, optional client codes, EPFO UAN registration file, schema upgrade."""
 import os
 import re
 import sqlite3
@@ -80,10 +80,10 @@ def test_epfo_file_format(client):
         assert f[10] == "INDIAN" and f[14] == "N" and f[19] == "N" and f[26] == ""
     # the screen and downloads work
     assert client.get("/registrations/").status_code == 200
-    assert client.get("/registrations/?tab=esic&scope=month").status_code == 200
+    assert client.get("/registrations/?scope=month").status_code == 200
+    assert client.get("/registrations/esic.xlsx").status_code == 404      # ESIC registration was removed
     assert client.get("/registrations/epfo.txt?scope=month").data == text.encode()
     assert client.get("/registrations/epfo.xlsx").data[:2] == b"PK"
-    assert client.get("/registrations/esic.xlsx").data[:2] == b"PK"
 
 
 @pytest.mark.skipif(not SAMPLE.exists(), reason="no EPFO sample file")
@@ -121,11 +121,10 @@ def test_mark_registered_and_enter_numbers(client):
     assert b"must be 12 digits" in r.data
     r = client.post("/registrations/numbers", data={"kind": "uan", f"n_{wid}": "101999888777"}, follow_redirects=True)
     assert b"1 UAN(s) saved" in r.data
-    r = client.post("/registrations/numbers", data={"kind": "esic", f"n_{wid}": "6100000001"}, follow_redirects=True)
-    assert b"1 ESIC IP number(s) saved" in r.data
-    w = _db(client).execute("SELECT uan, esic_ip, epf_registered_on, esic_registered_on FROM workers WHERE id = ?",
-                            (wid,)).fetchone()
-    assert w["uan"] == "101999888777" and w["esic_ip"] == "6100000001" and w["epf_registered_on"] and w["esic_registered_on"]
+    w = _db(client).execute("SELECT uan, epf_registered_on FROM workers WHERE id = ?", (wid,)).fetchone()
+    assert w["uan"] == "101999888777" and w["epf_registered_on"]
+    # the monthly ESIC contribution upload is unaffected
+    assert client.get("/reports/esic-portal.xlsx").data[:2] == b"PK"
     # with a UAN the worker leaves the default list
     assert wid not in {r["worker"]["id"] for r in epfo_rows(_db(client), "2026-11-01", None)}
 

@@ -1,25 +1,20 @@
-{% extends 'base.html' %}{% block title %}PF & ESIC registration{% endblock %}
+{% extends 'base.html' %}{% block title %}PF registration{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>PF &amp; ESIC registration</h1>
-<div class="sub">Workers without a UAN or ESIC IP number. Download the upload file, register them on the portal, then type the numbers you get back.</div></div></div>
+<div class="page-head"><div><h1>PF registration</h1>
+<div class="sub">Workers without a UAN. Download the EPFO upload file, register them on the PF portal, then type the UANs you get back.</div></div></div>
 
-<nav class="tabs" style="margin-top:0">
-  <a href="{{ url_for('registrations.index', tab='epfo') }}" class="{{ 'on' if tab == 'epfo' }}">EPFO · UAN <span class="badge {{ 'warn' if counts.uan else 'ok' }}">{{ counts.uan }}</span></a>
-  <a href="{{ url_for('registrations.index', tab='esic') }}" class="{{ 'on' if tab == 'esic' }}">ESIC · IP number <span class="badge {{ 'warn' if counts.esic else 'ok' }}">{{ counts.esic }}</span></a>
-</nav>
 
 <div class="filters">
   <div class="seg">
-    <a href="{{ url_for('registrations.index', tab=tab, scope='missing') }}" class="{{ 'on' if scope == 'missing' }}">Without {{ 'UAN' if tab == 'epfo' else 'IP number' }}</a>
-    <a href="{{ url_for('registrations.index', tab=tab, scope='month') }}" class="{{ 'on' if scope == 'month' }}">Everyone who joined in {{ sel_month|monthlong }}</a>
+    <a href="{{ url_for('registrations.index', scope='missing') }}" class="{{ 'on' if scope == 'missing' }}">Without UAN <span class="badge {{ 'warn' if missing_count else 'ok' }}">{{ missing_count }}</span></a>
+    <a href="{{ url_for('registrations.index', scope='month') }}" class="{{ 'on' if scope == 'month' }}">Everyone who joined in {{ sel_month|monthlong }}</a>
   </div>
   <span class="muted small">{% if scope == 'missing' %}All joining months, for the company in the top bar.{% else %}Includes workers who already have a number, e.g. a UAN from a previous job that must be linked.{% endif %}</span>
 </div>
 
-{% if tab == 'epfo' %}
 {# The UAN boxes belong to this form; the table sits outside it so the "mark as uploaded" form can follow. #}
 <form id="uanform" method="post" action="{{ url_for('registrations.save_numbers') }}">
-  <input type="hidden" name="kind" value="uan"><input type="hidden" name="scope" value="{{ scope }}">
+  <input type="hidden" name="scope" value="{{ scope }}">
 </form>
 <div class="card flush">
   <div class="card-head"><h2>{% if scope == 'missing' %}Workers without a UAN{% else %}Joined in {{ sel_month|monthlong }}{% endif %}</h2>
@@ -70,28 +65,4 @@
   {% endif %}
 </div>
 
-{% else %}
-<form class="card flush" method="post" action="{{ url_for('registrations.save_numbers') }}">
-  <input type="hidden" name="kind" value="esic"><input type="hidden" name="scope" value="{{ scope }}">
-  <div class="card-head"><h2>{% if scope == 'missing' %}Workers without an ESIC IP number{% else %}Joined in {{ sel_month|monthlong }}{% endif %}</h2><span class="badge {{ 'warn' if esic else 'ok' }}">{{ esic|length }}</span>
-    <div class="actions">
-      <a class="btn" href="{{ url_for('registrations.esic_excel', scope=scope) }}">{{ icon('download', 16) }} Details for the ESIC portal (Excel)</a>
-      {% if esic and can('operator') %}<button class="btn primary">Save IP numbers</button>{% endif %}
-    </div></div>
-  <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">
-    Register each worker on the ESIC portal (Employer login → Register new IP) using the details below or the Excel sheet, then type the 10-digit IP number in their row. Workers with an IP number leave this list.
-  </div>
-  <div class="table-wrap"><table class="data">
-    <thead><tr><th>Employee ID</th><th>Name</th><th>Joined</th><th>Date of birth</th><th>Father / husband</th><th>Aadhaar</th><th>Mobile</th><th class="num">Wages</th><th>Missing</th><th style="width:190px">IP number (10 digits)</th></tr></thead>
-    <tbody>{% for r in esic %}{% set w = r.worker %}{% set v = r['values'] %}
-      <tr><td class="code"><a href="{{ url_for('workers.profile', wid=w.id) }}">{{ v[0] }}</a></td>
-      <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ v[2] }}</b></a></td>
-      <td class="nowrap">{{ v[8] }}</td><td class="nowrap">{{ v[5] }}</td><td>{{ v[3] }}</td><td class="code">{{ v[10] }}</td><td class="code">{{ v[9] }}</td>
-      <td class="num">{{ v[13]|inr }}</td>
-      <td>{% if r.missing %}<span class="badge err">{{ r.missing|join(', ') }}</span>{% endif %}</td>
-      <td>{% if w.esic_ip %}<span class="code">{{ w.esic_ip }}</span>{% else %}<input type="text" name="n_{{ w.id }}" inputmode="numeric" maxlength="12" placeholder="Enter IP number" {{ 'disabled' if not can('operator') }}>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="10"><div class="empty">{{ icon('check', 28) }}<div>{% if scope == 'missing' %}Every ESI-applicable worker has an IP number.{% else %}No ESI-applicable worker joined in {{ sel_month|monthlong }}.{% endif %}</div></div></td></tr>{% endfor %}</tbody>
-  </table></div>
-</form>
-{% endif %}
 {% endblock %}

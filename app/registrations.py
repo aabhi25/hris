@@ -1,4 +1,4 @@
-"""EPFO bulk member (UAN) registration file and ESIC pending registrations.
+"""EPFO bulk member (UAN) registration file.
 
 The EPFO file is the portal's bulk registration upload: one line per member, 30 fields
 separated by "#~#", dates as dd/mm/yyyy, Windows line endings, no line break after the
@@ -152,33 +152,3 @@ def epfo_xlsx(rows: list[dict]) -> bytes:
         i += 1
     wb.close()
     return buf.getvalue()
-
-
-# ---------------------------------------------------------------- ESIC
-
-ESIC_HEADERS = ["Employee ID", "Client code", "Name (as on Aadhaar)", "Father / Husband name", "Relation",
-                "Date of birth", "Gender", "Marital status", "Date of joining", "Mobile", "Aadhaar",
-                "Bank account", "IFSC", "Monthly wages", "Permanent address", "Local address", "Company"]
-
-
-def esic_rows(con, month: str, client_id=None, scope: str = "missing") -> list[dict]:
-    sql, p = _scope_sql(scope, month, client_id, "esic_ip", "esi_applicable")
-    out = []
-    for w in con.execute(sql, p).fetchall():
-        w = dict(w)
-        rel = {"F": "Father", "H": "Husband"}.get((w["relation"] or "F").upper(), "Father")
-        mar = {"U": "Unmarried", "M": "Married", "W": "Widowed", "D": "Divorced"}.get(
-            (w["marital_status"] or "U").upper(), "Unmarried")
-        values = [w["emp_id"] or "", w["code"] or "", w["name"] or "", w["father_name"] or "", rel,
-                  _d(w["dob"]), w["gender"] or "", mar, _d(w["doj"]), _digits(w["mobile"]), _digits(w["aadhaar"]),
-                  _digits(w["bank_account"]), (w["ifsc"] or "").upper(), _wage_at_joining(con, w),
-                  w["permanent_address"] or "", w["local_address"] or "", w["client_name"] or ""]
-        missing = [lbl for lbl, v in (("date of birth", values[5]), ("Aadhaar", values[10]),
-                                      ("father / husband name", values[3]), ("mobile", values[9])) if not v]
-        out.append(dict(worker=w, values=values, missing=missing))
-    return out
-
-
-def esic_xlsx(rows: list[dict]) -> bytes:
-    from .output import rows_xlsx
-    return rows_xlsx("ESIC registration", ESIC_HEADERS, [r["values"] for r in rows])
