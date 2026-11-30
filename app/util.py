@@ -184,6 +184,12 @@ def worker_code(w) -> str:
     return (get("code") or "").strip() or (get("emp_id") or "")
 
 
+def worker_name(w) -> str:
+    """Name shown on screens: as printed on the client's attendance sheet, else the worker's own name."""
+    get = w.get if hasattr(w, "get") else (lambda k: w[k] if k in w.keys() else None)
+    return (get("client_name_alias") or "").strip() or (get("name") or "")
+
+
 def clean_code(v) -> str:
     """Employee codes arrive as numbers, floats or text: normalise to text."""
     if v is None:

@@ -13,7 +13,7 @@
 <div class="card flush"><div class="table-wrap tall"><table class="data compact grid-att" id="att">
 <thead><tr><th>Code</th><th>Name</th><th>Dept</th>{% for i in range(1, dim + 1) %}<th class="d">{{ i }}</th>{% endfor %}<th class="num">Present</th><th class="num">PL</th><th class="num">Paid days</th><th class="num">OT hrs</th><th class="num">Paid OT</th></tr></thead>
 <tbody>{% for p in rows %}<tr data-href="{{ url_for('attendance.edit', wid=p.worker_id, month=p.month) }}">
-<td class="code">{{ p.code }}</td><td class="nowrap"><b>{{ p.name }}</b>{% if p.locked %} {{ icon('lock', 12) }}{% endif %}</td><td class="small muted nowrap">{{ p.client_department }}</td>
+<td class="code">{{ p.code }}</td><td class="nowrap" title="{{ p.name }}"><b>{{ p.sheet_name or p.name }}</b>{% if p.locked %} {{ icon('lock', 12) }}{% endif %}</td><td class="small muted nowrap">{{ p.client_department }}</td>
 {% for i in range(dim) %}<td class="d">{{ dc(p.days[i] if i < p.days|length else '') }}</td>{% endfor %}
 <td class="num">{{ p.working_days|days }}{% if p.client_present is not none and (p.client_present - p.calc_working)|abs > 0.001 %}<div class="badge warn" title="Day codes add up to {{ p.calc_working|days }}">codes {{ p.calc_working|days }}</div>{% endif %}</td>
 <td class="num">{{ p.leave_days|days }}</td><td class="num"><b>{{ p.total_days|days }}</b></td><td class="num">{{ p.ot_actual|days }}</td><td class="num">{{ p.ot_paid_hours|days }}</td></tr>

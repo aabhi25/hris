@@ -24,7 +24,7 @@
     <tbody>{% for r in m.rows %}{% set w = r.worker %}
       <tr>
         <td class="code">{{ w|wcode }}</td>
-        <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a>{% if not sel_client_id %}<div class="muted small">{{ w.client_name or '' }}</div>{% endif %}</td>
+        <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}" title="{{ w.name }}"><b>{{ w|wname }}</b></a>{% if not sel_client_id %}<div class="muted small">{{ w.client_name or '' }}</div>{% endif %}</td>
         <td class="nowrap">{{ w.doj|date }}</td>
         <td class="code">{{ w.uan or '-' }}</td><td class="num">{{ r.worked_days }} days</td>
         {% if can('operator') %}
@@ -57,7 +57,7 @@
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Code</th><th>Name</th><th>Company</th><th>UAN</th><th>Exit date</th><th>Reason</th><th>Status</th></tr></thead>
     <tbody>{% for r in f %}{% set w = r.worker %}
-      <tr><td class="code">{{ w|wcode }}</td><td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a></td>
+      <tr><td class="code">{{ w|wcode }}</td><td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}" title="{{ w.name }}"><b>{{ w|wname }}</b></a></td>
         <td>{{ w.client_name or '' }}</td><td class="code">{{ r.uan or '-' }}</td><td class="nowrap">{{ r.date }}</td>
         <td><span class="mono">{{ r.code }}</span> <span class="muted small">{{ dict(reasons).get(r.code, '') }}</span></td>
         <td>{% if r.ok %}<span class="badge ok">{{ icon('check', 12) }} In the file</span>{% else %}<span class="badge err">{{ r.problem }}</span>{% endif %}</td></tr>

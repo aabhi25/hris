@@ -32,7 +32,7 @@
     <div class="table-wrap tall"><table class="data compact" id="pt">
     <thead><tr><th>Code</th><th>Name</th><th>Department</th><th class="num">Days</th><th class="num">Rate</th><th class="num">Basic</th><th class="num">VDA</th><th class="num">OT hrs (paid)</th><th class="num">OT amt</th><th class="num">Gross</th><th class="num">PF</th><th class="num">ESI</th><th class="num">Other ded.</th><th class="num">Net</th></tr></thead>
     <tbody>{% for p in rows %}<tr data-href="{{ url_for('payrun.worker', wid=p.worker_id, month=p.month) }}">
-      <td class="code">{{ p.code }}</td><td class="nowrap"><b>{{ p.name }}</b></td><td class="small nowrap">{{ p.department }}</td>
+      <td class="code">{{ p.code }}</td><td class="nowrap" title="{{ p.name }}"><b>{{ p.sheet_name or p.name }}</b></td><td class="small nowrap">{{ p.department }}</td>
       <td class="num">{{ p.total_days|days }}</td><td class="num">{{ p.total_rate|inr }}</td><td class="num">{{ p.basic_earned|inr }}</td><td class="num">{{ p.vda_earned|inr }}</td>
       <td class="num">{{ p.ot_actual|days }}{% if p.ot_actual %} <span class="muted">({{ p.ot_paid_hours|days }})</span>{% endif %}</td><td class="num">{{ p.ot_amount|inr }}</td>
       <td class="num"><b>{{ p.gross|inr }}</b></td><td class="num">{{ p.pf|inr }}</td><td class="num">{{ p.esi|inr }}</td>

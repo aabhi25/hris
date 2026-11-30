@@ -20,7 +20,8 @@
 <tr data-href="{{ url_for('workers.profile', wid=w.id) }}">
   <td class="muted">{{ w.register_sr or '' }}</td>
   <td class="code" title="{{ 'KJS ID ' ~ w.emp_id if w.code else 'No client code: KJS ID' }}">{{ w|wcode }}</td>
-  <td><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a>{% if w.father_name %}<div class="muted small">{{ w.father_name }}</div>{% endif %}</td>
+  <td><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w|wname }}</b></a>
+    <div class="muted small">{% if (w|wname)|upper != (w.name or '')|upper %}{{ w.name }} · {% endif %}{{ w.father_name or '' }}</div></td>
   <td>{{ w.client_name or '' }}</td><td>{{ w.department or '' }}</td><td>{{ w.designation or '' }}</td>
   <td class="nowrap">{{ w.doj|date }}</td>
   <td class="num">{{ w.rate|inr if w.rate is not none else '' }}</td>

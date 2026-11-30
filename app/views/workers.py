@@ -37,7 +37,7 @@ SECTIONS = [
         ("department", "Department", "department", True),
         ("designation", "Designation", "designation", True), ("doj", "Date of joining", "date", True),
         ("register_sr", "Sr. no. in Form XVII", "int", False),
-        ("client_name_alias", "Name as printed by client", "text", False),
+        ("client_name_alias", "Name on the client's attendance sheet (filled by imports)", "text", False),
         ("client_dept_name", "Department as printed by client", "department", False),
     ]),
     ("Statutory and bank", [
@@ -84,9 +84,9 @@ def index():
         sql += " AND w.client_id = ?"
         p.append(int(client_filter))
     if q:
-        sql += (" AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.uan LIKE ? OR w.mobile LIKE ? "
-                "OR w.department LIKE ?)")
-        p += [f"%{q}%"] * 6
+        sql += (" AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.client_name_alias LIKE ? "
+                "OR w.uan LIKE ? OR w.mobile LIKE ? OR w.department LIKE ?)")
+        p += [f"%{q}%"] * 7
     if status == "working":
         sql += " AND (w.dol IS NULL OR w.dol = '')"
     elif status == "left":
@@ -440,8 +440,8 @@ def exited():
         sql += " AND w.client_id = ?"
         p.append(cid)
     if q:
-        sql += " AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.uan LIKE ?)"
-        p += [f"%{q}%"] * 4
+        sql += " AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.client_name_alias LIKE ? OR w.uan LIKE ?)"
+        p += [f"%{q}%"] * 5
     rows = [dict(r) for r in con.execute(sql + " ORDER BY w.dol DESC, w.name", p)]
     exits_count = len(missing_workers(con, cid)["rows"]) + sum(r["ok"] for r in exit_file_rows(con, cid))
     return render_template("workers/exited.html", rows=rows, q=q, status="exited", exits_count=exits_count,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from markupsafe import Markup
 
-from .util import inr, fmt_date, month_label, rupees_in_words, worker_code
+from .util import inr, fmt_date, month_label, rupees_in_words, worker_code, worker_name
 
 
 def _num(v, d=0):
@@ -33,6 +33,7 @@ def register(app):
         monthlong=lambda m: month_label(m, True), days=_days, pct=_pct, words=rupees_in_words,
         yesno=lambda v: "Yes" if v else "No",
         wcode=lambda w: worker_code(dict(w)) if w is not None else "",
+        wname=lambda w: worker_name(dict(w)) if w is not None else "",
     )
     app.jinja_env.globals["icon"] = icon
     app.jinja_env.trim_blocks = True

@@ -43,7 +43,13 @@ def save_attendance(con, records: list[dict], source: str = "") -> dict:
                            {"rows": len(m["known"]), "unknown": len(m["unknown"]), "locked": len(m["locked"])})
     saved = 0
     for r in m["known"]:
-        w = con.execute("SELECT client_id, department FROM workers WHERE id = ?", (r["worker_id"],)).fetchone()
+        w = con.execute("SELECT client_id, department, client_name_alias FROM workers WHERE id = ?",
+                        (r["worker_id"],)).fetchone()
+        sheet_name = " ".join((r.get("name") or "").split())
+        if sheet_name and sheet_name != (w["client_name_alias"] or ""):
+            con.execute("UPDATE workers SET client_name_alias = ? WHERE id = ?", (sheet_name, r["worker_id"]))
+            audit(con, "worker", r["worker_id"], "update",
+                  {"client_name_alias": [w["client_name_alias"], sheet_name], "source": "attendance sheet"})
         con.execute(
             "INSERT INTO attendance(worker_id, month, client_id, department, days, client_present, import_id) "
             "VALUES (?,?,?,?,?,?,?) ON CONFLICT(worker_id, month) DO UPDATE SET "

@@ -18,7 +18,7 @@
     <tbody>{% for w in rows %}
       <tr data-href="{{ url_for('workers.profile', wid=w.id) }}">
         <td class="code">{{ w|wcode }}</td>
-        <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a>{% if not sel_client_id %}<div class="muted small">{{ w.client_name or '' }}</div>{% endif %}</td>
+        <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}" title="{{ w.name }}"><b>{{ w|wname }}</b></a>{% if not sel_client_id %}<div class="muted small">{{ w.client_name or '' }}</div>{% endif %}</td>
         <td class="nowrap">{{ w.doj|date }}</td>
         <td class="nowrap"><b>{{ w.dol|date }}</b></td>
         <td>{% if w.exit_reason_code %}<span class="mono">{{ w.exit_reason_code }}</span> <span class="small">{{ short.get(w.exit_reason_code, '') }}</span>{% endif %}

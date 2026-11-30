@@ -137,7 +137,7 @@ def muster(con, month, client_id):
     for (cname, dept), ps in by.items():
         g = []
         for i, p in enumerate(ps, 1):
-            d = {"sr": i, "code": p.code, "name": p.name, "present": p.working_days, "leave_days": p.leave_days,
+            d = {"sr": i, "code": p.code, "name": getattr(p, "sheet_name", "") or p.name, "present": p.working_days, "leave_days": p.leave_days,
                  "ot_actual": p.ot_actual}
             for n in range(1, dim + 1):
                 d[f"d{n}"] = (p.days[n - 1] if n - 1 < len(p.days) else "") or ""

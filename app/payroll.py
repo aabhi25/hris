@@ -99,6 +99,7 @@ class PayRow:
     name: str
     emp_id: str = ""
     client_emp_code: str = ""
+    sheet_name: str = ""
     father_name: str = ""
     designation: str = ""
     client_id: int | None = None
@@ -189,7 +190,7 @@ def calculate(con, month: str, client_id: int | None = None, worker_id: int | No
     r = rates_for(con, month)
     bd = r["basis_days"]
     dim = days_in_month(month)
-    sql = ("SELECT a.*, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.emp_id, w.code client_emp_code, w.name, w.father_name, w.designation, w.department w_dept, "
+    sql = ("SELECT a.*, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.emp_id, w.code client_emp_code, w.name, w.client_name_alias, w.father_name, w.designation, w.department w_dept, "
            "w.client_dept_name, w.register_sr, w.doj, w.mobile, w.aadhaar, w.pan, w.bank_account, w.ifsc, "
            "w.uan, w.esic_ip, w.pf_applicable, w.esi_applicable, w.client_id w_client, "
            "c.code c_code, c.name c_name, c.sort c_sort "
@@ -219,6 +220,7 @@ def calculate(con, month: str, client_id: int | None = None, worker_id: int | No
         p = PayRow(
             month=month, worker_id=a["worker_id"], code=a["code"] or "", name=a["name"],
             emp_id=a["emp_id"] or "", client_emp_code=a["client_emp_code"] or "",
+            sheet_name=a["client_name_alias"] or a["name"],
             father_name=a["father_name"] or "", designation=a["designation"] or "",
             client_id=a["client_id"] or a["w_client"], client_code=a["c_code"] or "", client_name=a["c_name"] or "",
             department=a["department"] or a["w_dept"] or "",

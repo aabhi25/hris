@@ -12,6 +12,7 @@
         {% if probs.fix %}<span class="badge err">{{ probs.fix|length }} to fix</span>{% endif %}
       </h1>
       <div class="meta">
+        {% if w.client_name_alias and w.client_name_alias|upper != (w.name or '')|upper %}<span title="Name on the client's attendance sheet">On client's sheet: <b>{{ w.client_name_alias }}</b></span>{% endif %}
         <span class="mono" title="Code used on reports">{{ w|wcode }}</span>{% if w.code %}<span class="muted" title="KJS ID">KJS ID <span class="mono">{{ w.emp_id }}</span></span>{% endif %}<span>{{ w.client_name or 'No company' }}</span>
         <span>{{ w.department or '' }}</span><span>{{ w.designation or '' }}</span>
         <span>Joined {{ w.doj|date }}</span>
@@ -64,7 +65,7 @@
       <tr><th>Designation</th><td>{{ w.designation or '' }}</td></tr>
       <tr><th>Date of joining</th><td>{{ w.doj|date }}</td></tr>
       <tr><th>Sr. in Form XVII</th><td>{{ w.register_sr or '' }}</td></tr>
-      <tr><th>Name in client sheet</th><td>{{ w.client_name_alias or '' }}</td></tr>
+      <tr><th>Name on client's sheet</th><td>{{ w.client_name_alias or '-' }}</td></tr>
       {% if w.dol %}<tr><th>Date of leaving</th><td>{{ w.dol|date }}</td></tr><tr><th>Reason</th><td>{{ w.leaving_reason or '' }}</td></tr>{% endif %}
     </table></div>
     <div class="card"><h2>Statutory and bank</h2><table class="kv">

@@ -109,3 +109,29 @@ def test_exited_tab(client):
     assert r.headers["Location"].endswith("/workers/exited")
     w = _db(client).execute("SELECT dol, exit_reason_code, epf_exit_uploaded_on FROM workers WHERE id = ?", (wid,)).fetchone()
     assert w["dol"] is None and w["exit_reason_code"] is None and w["epf_exit_uploaded_on"] is None
+
+
+def test_name_from_client_sheet(client):
+    con = _db(client)
+    w = dict(con.execute("SELECT * FROM workers WHERE emp_id = 'KJS00001'").fetchone())
+    # a new attendance sheet prints the worker under a different name
+    text = ("Monthly Attendance Report from : 1st Nov 2026 : To : 30th Nov 2026\n"
+            "Sr.No\tCode\tName\t" + "\t".join(f"{i:02d}" for i in range(1, 31)) + "\tPresent\n"
+            f"1\t{w['code']}\tSHEET NAME ONE\t" + "\t".join(["P"] * 30) + "\t26\n")
+    r = client.post("/attendance/import/attendance", data={"text": text})
+    client.post(r.headers["Location"])
+    con = _db(client)
+    assert con.execute("SELECT client_name_alias FROM workers WHERE id = ?", (w["id"],)).fetchone()[0] == "SHEET NAME ONE"
+    client.post("/select", data={"month": "2026-11-01", "client": "all"})
+    # screens and the muster show the sheet name; the worker's own name stays on statutory documents
+    lst = client.get("/workers/").data.decode()
+    assert "SHEET NAME ONE" in lst and w["name"] in lst
+    assert "SHEET NAME ONE" in client.get("/attendance/").data.decode()
+    assert "SHEET NAME ONE" in client.get("/payroll/").data.decode()
+    assert "SHEET NAME ONE" in client.get("/reports/muster").data.decode()
+    wages = client.get("/reports/wages").data.decode()
+    assert w["name"] in wages and "SHEET NAME ONE" not in wages
+    from app.payroll import calculate
+    p = [x for x in calculate(con, "2026-11-01") if x.worker_id == w["id"]][0]
+    assert p.name == w["name"] and p.sheet_name == "SHEET NAME ONE"
+    assert b"SHEET NAME ONE" in client.get(f"/workers/{w['id']}").data
