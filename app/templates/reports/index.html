@@ -27,6 +27,18 @@
     </div>
   </div>
   {% endfor %}
+  {% if group == 'Payments and uploads' %}
+  <div class="report">
+    <div><b>EPFO UAN Registration</b><div class="f">Bulk member registration file</div></div>
+    <div class="muted small">Workers without a UAN, in the #~# file for the PF portal. Type the UANs back in when EPFO issues them.
+      {% if uan_missing %}<span class="badge warn">{{ uan_missing }} without UAN</span>{% endif %}</div>
+    <div class="btn-row">
+      <a class="btn sm" href="{{ url_for('registrations.index') }}">View</a>
+      <a class="btn sm" href="{{ url_for('registrations.epfo_excel') }}">{{ icon('download', 14) }} Excel</a>
+      <a class="btn sm primary" href="{{ url_for('registrations.epfo_file') }}">{{ icon('download', 14) }} Upload .txt</a>
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endfor %}
 <div class="section-title">Billing</div>

@@ -1,6 +1,7 @@
-{% extends 'base.html' %}{% block title %}PF registration{% endblock %}
+{% extends 'base.html' %}{% block title %}EPFO UAN registration{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>PF registration</h1>
+<div class="crumb"><a href="{{ url_for('reports.index') }}">{{ icon('arrow-left', 14) }} Reports</a></div>
+<div class="page-head"><div><h1>EPFO UAN registration</h1>
 <div class="sub">Workers without a UAN. Download the EPFO upload file, register them on the PF portal, then type the UANs you get back.</div></div></div>
 
 

@@ -20,13 +20,12 @@
       <a href="{{ url_for('core.home') }}" class="{{ 'on' if ep == 'core.home' }}">{{ icon('home') }} Home</a>
       <div class="nav-label">People</div>
       <a href="{{ url_for('workers.index') }}" class="{{ 'on' if ep.startswith('workers.') }}">{{ icon('users') }} Workers</a>
-      <a href="{{ url_for('registrations.index') }}" class="{{ 'on' if ep.startswith('registrations.') }}">{{ icon('file') }} PF registration</a>
       <a href="{{ url_for('clients.index') }}" class="{{ 'on' if ep.startswith('clients.') }}">{{ icon('building') }} Clients</a>
       <div class="nav-label">Monthly</div>
       <a href="{{ url_for('attendance.index') }}" class="{{ 'on' if ep.startswith('attendance.') }}">{{ icon('calendar') }} Attendance &amp; OT</a>
       <a href="{{ url_for('ledger.index') }}" class="{{ 'on' if ep.startswith('ledger.') }}">{{ icon('wallet') }} Advances &amp; deductions</a>
       <a href="{{ url_for('payrun.index') }}" class="{{ 'on' if ep.startswith('payrun.') }}">{{ icon('calc') }} Payroll</a>
-      <a href="{{ url_for('reports.index') }}" class="{{ 'on' if ep.startswith('reports.') }}">{{ icon('file') }} Reports</a>
+      <a href="{{ url_for('reports.index') }}" class="{{ 'on' if ep.startswith('reports.') or ep.startswith('registrations.') }}">{{ icon('file') }} Reports</a>
       <a href="{{ url_for('billing.index') }}" class="{{ 'on' if ep.startswith('billing.') }}">{{ icon('receipt') }} Billing</a>
       {% if can('admin') %}
       <div class="nav-label">Admin</div>

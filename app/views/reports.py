@@ -43,8 +43,9 @@ def index():
     groups = {}
     for key, r in REPORTS.items():
         groups.setdefault(r["group"], []).append((key, r))
-    return render_template("reports/index.html", groups=groups, n=n,
-                           pay_date=session.get("pay_date") or "")
+    from ..registrations import epfo_rows
+    return render_template("reports/index.html", groups=groups, n=n, pay_date=session.get("pay_date") or "",
+                           uan_missing=len(epfo_rows(con, month, cid)))
 
 
 @bp.route("/<key>")
