@@ -14,7 +14,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from . import db as dbm
 from . import security
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 
 def _env_flag(name: str, default: bool = False) -> bool:
@@ -79,9 +79,9 @@ def create_app(data_dir: str | os.PathLike | None = None, testing: bool = False)
     from . import filters
     filters.register(app)
 
-    from .views import core, workers, clients, attendance, ledger, payrun, reports, billing, admin
+    from .views import core, workers, clients, attendance, ledger, payrun, reports, billing, admin, registrations
     for bp in (core.bp, workers.bp, clients.bp, attendance.bp, ledger.bp, payrun.bp, reports.bp,
-               billing.bp, admin.bp):
+               billing.bp, admin.bp, registrations.bp):
         app.register_blueprint(bp)
 
     if not testing:

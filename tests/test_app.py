@@ -182,7 +182,7 @@ def test_write_actions(client):
     client.post(f"/workers/{wid}/documents", data={"doc_type": "pan", "file": (io.BytesIO(b"%PDF-1.4 test"), "pan.pdf")},
                 content_type="multipart/form-data")
     z = client.get("/admin/backups/documents.zip")
-    assert z.status_code == 200 and z.data[:2] == b"PK" and b"690123456/" in z.data
+    assert z.status_code == 200 and z.data[:2] == b"PK" and b"KJS00079/" in z.data
     assert b"690123456" in client.get("/admin/log").data or b"worker" in client.get("/admin/log").data
 
 

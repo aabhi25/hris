@@ -5,7 +5,7 @@
   <div class="actions">{% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.new') }}">{{ icon('plus', 16) }} Add worker</a>{% endif %}</div>
 </div>
 <form class="filters" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search name, code, UAN, mobile, department" data-filter="#wt">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name, ID, code, UAN, mobile" data-filter="#wt">
   <select name="client" onchange="this.form.submit()">
     <option value="all">All companies</option>
     {% for c in all_clients %}<option value="{{ c.id }}" {{ 'selected' if c.id|string == client_filter }}>{{ c.name }}</option>{% endfor %}
@@ -18,12 +18,13 @@
   </div>
 </form>
 <div class="card flush"><div class="table-wrap tall"><table class="data" id="wt">
-<thead><tr><th>Sr</th><th>Code</th><th>Name</th><th>Company</th><th>Department</th><th>Designation</th><th>Joined</th><th class="num">Rate / month</th><th>Status</th></tr></thead>
+<thead><tr><th>Sr</th><th>Employee ID</th><th>Client code</th><th>Name</th><th>Company</th><th>Department</th><th>Designation</th><th>Joined</th><th class="num">Rate / month</th><th>Status</th></tr></thead>
 <tbody>
 {% for w in rows %}
 <tr data-href="{{ url_for('workers.profile', wid=w.id) }}">
   <td class="muted">{{ w.register_sr or '' }}</td>
-  <td class="code">{{ w.code }}</td>
+  <td class="code">{{ w.emp_id }}</td>
+  <td class="code">{{ w.code or '' }}</td>
   <td><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a>{% if w.father_name %}<div class="muted small">{{ w.father_name }}</div>{% endif %}</td>
   <td>{{ w.client_name or '' }}</td><td>{{ w.department or '' }}</td><td>{{ w.designation or '' }}</td>
   <td class="nowrap">{{ w.doj|date }}</td>
@@ -34,7 +35,7 @@
       {% if w.confirm and not w.dol %}<span class="badge warn" title="{{ w.confirm|join('; ') }}">Confirm</span>{% endif %}</td>
 </tr>
 {% else %}
-<tr><td colspan="9"><div class="empty">{{ icon('users', 28) }}<div>No workers here.</div></div></td></tr>
+<tr><td colspan="10"><div class="empty">{{ icon('users', 28) }}<div>No workers here.</div></div></td></tr>
 {% endfor %}
 </tbody></table></div></div>
 {% endblock %}

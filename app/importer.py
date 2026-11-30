@@ -11,7 +11,7 @@ import datetime as dt
 
 import openpyxl
 
-from .db import set_setting, audit
+from .db import set_setting, audit, next_emp_id
 from .parsers import parse_attendance, parse_overtime, parse_ledger
 from .services import save_attendance, save_overtime, save_ledger
 from .util import clean_code, iso, month_start, num
@@ -150,11 +150,11 @@ def import_workbook(con, path: str, log=print, progress=None) -> dict:
         client_id = clients.get(_txt(r[7]), first_client) if _txt(r[7]) else first_client
         reg_sr = int(r[25]) if isinstance(r[25], (int, float)) else pos
         cur = con.execute(
-            "INSERT INTO workers(code, name, father_name, gender, dob, doj, designation, client_id, department, "
+            "INSERT INTO workers(emp_id, code, name, father_name, gender, dob, doj, designation, client_id, department, "
             "pf_applicable, esi_applicable, uan, esic_ip, bank_account, ifsc, pan, aadhaar, mobile, "
             "permanent_address, local_address, client_name_alias, client_dept_name, register_sr, dol, "
-            "leaving_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (code, _txt(r[1]), _txt(r[2]), _txt(r[3]), dob, doj, _txt(r[6]), client_id, _txt(r[8]),
+            "leaving_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (next_emp_id(con), code, _txt(r[1]), _txt(r[2]), _txt(r[3]), dob, doj, _txt(r[6]), client_id, _txt(r[8]),
              0 if _txt(r[12]) == "No" else 1, 0 if _txt(r[13]) == "No" else 1, _txt(r[14]), _txt(r[15]),
              _txt(r[16]), _txt(r[17]).upper(), _txt(r[18]).upper(), _txt(r[19]), _txt(r[20]), _txt(r[21]),
              _txt(r[22]), _txt(r[23]), _txt(r[24]), reg_sr, iso(r[26]), _txt(r[27])))
@@ -180,7 +180,7 @@ def import_workbook(con, path: str, log=print, progress=None) -> dict:
         code = clean_code(r[0])
         if not code:
             continue
-        w = con.execute("SELECT id FROM workers WHERE code = ?", (code,)).fetchone()
+        w = con.execute("SELECT id FROM workers WHERE code = ? OR emp_id = ?", (code, code)).fetchone()
         eff = iso(r[4])
         if not w or not eff or num(r[2]) <= 0:
             skipped.append(code)

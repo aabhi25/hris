@@ -1,0 +1,98 @@
+{% extends 'base.html' %}{% block title %}PF & ESIC registration{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>PF &amp; ESIC registration</h1>
+<div class="sub">New joiners are registered with EPFO (for a UAN) and ESIC (for an IP number). Build the upload file here, then enter the numbers that come back.</div></div></div>
+
+<nav class="tabs" style="margin-top:0">
+  <a href="{{ url_for('registrations.index', tab='epfo', scope=scope) }}" class="{{ 'on' if tab == 'epfo' }}">EPFO · UAN registration</a>
+  <a href="{{ url_for('registrations.index', tab='esic', scope=scope) }}" class="{{ 'on' if tab == 'esic' }}">ESIC · IP registration</a>
+</nav>
+
+<div class="filters">
+  <div class="seg">
+    <a href="{{ url_for('registrations.index', tab=tab, scope='month') }}" class="{{ 'on' if scope == 'month' }}">Joined in {{ sel_month|monthlong }}</a>
+    <a href="{{ url_for('registrations.index', tab=tab, scope='pending') }}" class="{{ 'on' if scope == 'pending' }}">All not yet registered</a>
+  </div>
+  <span class="muted small">Company and month follow the top bar.</span>
+</div>
+
+{% if tab == 'epfo' %}
+<div class="card flush">
+  <div class="card-head"><h2>EPFO bulk registration file</h2>
+    <span class="badge {{ 'ok' if in_file else 'grey' }}">{{ in_file }} in the file</span>
+    {% if epfo|length - in_file %}<span class="badge err">{{ epfo|length - in_file }} need fixing first</span>{% endif %}
+    <div class="actions">
+      <a class="btn {{ 'primary' if in_file else 'disabled' }}" href="{{ url_for('registrations.epfo_file', scope=scope) }}">{{ icon('download', 16) }} Upload file (.txt)</a>
+      <a class="btn {{ '' if in_file else 'disabled' }}" href="{{ url_for('registrations.epfo_excel', scope=scope) }}">{{ icon('download', 16) }} Excel</a>
+    </div>
+  </div>
+  <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">
+    <b>How to use:</b> download the <b>.txt</b> file and upload it on the EPFO Unified Portal (Establishment login → Member → Register individual / bulk upload). Workers who already have a UAN are linked; EPFO generates UANs for the rest. Then click <b>Mark as registered</b>, and type the new UANs in the list at the bottom when they arrive.
+  </div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Employee ID</th><th>Name</th><th>Joined</th><th>UAN</th><th>Date of birth</th><th>Father / husband</th><th>Aadhaar</th><th class="num">Wages</th><th>Bank / IFSC</th><th>Registered</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for r in epfo %}{% set w = r.worker %}
+    <tr data-href="{{ url_for('workers.profile', wid=w.id) }}">
+      <td class="code">{{ w.emp_id }}</td><td class="nowrap"><b>{{ w.name }}</b></td>
+      <td class="nowrap">{{ w.doj|date }}</td>
+      <td class="code">{{ r.fields[0] or '' }}{% if not r.fields[0] %}<span class="badge info">new</span>{% endif %}</td>
+      <td class="nowrap">{{ r.fields[3] }}</td><td>{{ r.fields[6] }} <span class="muted small">({{ r.fields[7] }})</span></td>
+      <td class="code">{{ r.fields[28] }}</td><td class="num">{{ r.fields[11]|int|inr }}</td>
+      <td class="code small">{{ r.fields[23] }}<br>{{ r.fields[24] }}</td>
+      <td class="nowrap small">{{ w.epf_registered_on|date if w.epf_registered_on else '' }}</td>
+      <td>{% if r.block %}<span class="badge err" title="{{ r.block|join(', ') }}">Fix: {{ r.block|join(', ') }}</span>
+          {% elif r.warn %}<span class="badge warn" title="{{ r.warn|join(', ') }}">Check {{ r.warn|join(', ') }}</span>
+          {% else %}<span class="badge ok">{{ icon('check', 12) }} Ready</span>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="11"><div class="empty">{{ icon('users', 28) }}<div>{% if scope == 'month' %}No PF-applicable worker joined in {{ sel_month|monthlong }}.{% else %}Everyone is marked as registered.{% endif %}</div></div></td></tr>{% endfor %}
+    </tbody></table></div>
+  {% if in_file and can('operator') %}
+  <form method="post" action="{{ url_for('registrations.mark_epfo') }}" class="card-body btn-row" style="border-top:1px solid var(--line)"
+        data-confirm="Mark these {{ in_file }} worker(s) as registered with EPFO? Do this after the file is uploaded on the portal.">
+    <input type="hidden" name="scope" value="{{ scope }}">
+    {% for r in epfo if r.ok %}<input type="hidden" name="wid" value="{{ r.worker.id }}">{% endfor %}
+    <button class="btn">{{ icon('check', 16) }} Mark these {{ in_file }} as registered</button>
+    <span class="muted small">After uploading. Workers marked as registered leave the "All not yet registered" list.</span>
+  </form>
+  {% endif %}
+</div>
+
+<form class="card flush" method="post" action="{{ url_for('registrations.save_numbers') }}">
+  <input type="hidden" name="kind" value="uan"><input type="hidden" name="scope" value="{{ scope }}">
+  <div class="card-head"><h2>Awaiting UAN from EPFO</h2><span class="badge {{ 'warn' if awaiting_uan else 'ok' }}">{{ awaiting_uan|length }}</span>
+    {% if awaiting_uan and can('operator') %}<div class="actions"><button class="btn primary">Save UANs</button></div>{% endif %}</div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Employee ID</th><th>Name</th><th>Company</th><th>Joined</th><th>Aadhaar</th><th style="width:220px">UAN (12 digits)</th></tr></thead>
+    <tbody>{% for w in awaiting_uan %}
+      <tr><td class="code">{{ w.emp_id }}</td><td><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a></td><td>{{ w.client_name or '' }}</td>
+      <td class="nowrap">{{ w.doj|date }}</td><td class="code">{{ w.aadhaar or '' }}</td>
+      <td><input type="text" name="n_{{ w.id }}" inputmode="numeric" maxlength="14" placeholder="Enter UAN" {{ 'disabled' if not can('operator') }}></td></tr>
+    {% else %}<tr><td colspan="6"><div class="empty">{{ icon('check', 28) }}<div>Every PF-applicable worker has a UAN.</div></div></td></tr>{% endfor %}</tbody>
+  </table></div>
+</form>
+
+{% else %}
+<form class="card flush" method="post" action="{{ url_for('registrations.save_numbers') }}">
+  <input type="hidden" name="kind" value="esic"><input type="hidden" name="scope" value="{{ scope }}">
+  <div class="card-head"><h2>Workers without an ESIC IP number</h2><span class="badge {{ 'warn' if esic else 'ok' }}">{{ esic|length }}</span>
+    <div class="actions">
+      <a class="btn" href="{{ url_for('registrations.esic_excel', scope=scope) }}">{{ icon('download', 16) }} Details for the ESIC portal (Excel)</a>
+      {% if esic and can('operator') %}<button class="btn primary">Save IP numbers</button>{% endif %}
+    </div></div>
+  <div class="card-body note" style="border-radius:0;border-width:0 0 1px 0">
+    Register each worker on the ESIC portal (Employer login → Register new IP) using the details below or the Excel sheet, then type the 10-digit IP number here.
+  </div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Employee ID</th><th>Name</th><th>Joined</th><th>Date of birth</th><th>Father / husband</th><th>Aadhaar</th><th>Mobile</th><th class="num">Wages</th><th>Missing</th><th style="width:200px">IP number (10 digits)</th></tr></thead>
+    <tbody>{% for r in esic %}{% set w = r.worker %}{% set v = r['values'] %}
+      <tr><td class="code">{{ v[0] }}</td><td><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ v[2] }}</b></a><div class="muted small">{{ v[16] }}</div></td>
+      <td class="nowrap">{{ v[8] }}</td><td class="nowrap">{{ v[5] }}</td><td>{{ v[3] }}</td><td class="code">{{ v[10] }}</td><td class="code">{{ v[9] }}</td>
+      <td class="num">{{ v[13]|inr }}</td>
+      <td>{% if r.missing %}<span class="badge err">{{ r.missing|join(', ') }}</span>{% endif %}</td>
+      <td><input type="text" name="n_{{ w.id }}" inputmode="numeric" maxlength="12" placeholder="Enter IP number" {{ 'disabled' if not can('operator') }}></td></tr>
+    {% else %}<tr><td colspan="10"><div class="empty">{{ icon('check', 28) }}<div>{% if scope == 'month' %}Every ESI-applicable worker who joined in {{ sel_month|monthlong }} has an IP number.{% else %}Every ESI-applicable worker has an IP number.{% endif %}</div></div></td></tr>{% endfor %}</tbody>
+  </table></div>
+</form>
+{% endif %}
+{% endblock %}

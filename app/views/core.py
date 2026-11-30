@@ -221,9 +221,9 @@ def search():
         like = f"%{q}%"
         results = con.execute(
             "SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id "
-            "WHERE w.code LIKE ? OR w.name LIKE ? OR w.uan LIKE ? OR w.mobile LIKE ? OR w.aadhaar LIKE ? "
-            "OR w.esic_ip LIKE ? OR w.client_name_alias LIKE ? ORDER BY w.name LIMIT 50",
-            (like,) * 7).fetchall()
+            "WHERE w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.uan LIKE ? OR w.mobile LIKE ? "
+            "OR w.aadhaar LIKE ? OR w.esic_ip LIKE ? OR w.client_name_alias LIKE ? ORDER BY w.name LIMIT 50",
+            (like,) * 8).fetchall()
         if len(results) == 1:
             return redirect(url_for("workers.profile", wid=results[0]["id"]))
     return render_template("search.html", q=q, results=results)

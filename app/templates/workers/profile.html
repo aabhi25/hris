@@ -12,7 +12,7 @@
         {% if probs.fix %}<span class="badge err">{{ probs.fix|length }} to fix</span>{% endif %}
       </h1>
       <div class="meta">
-        <span class="mono">{{ w.code }}</span><span>{{ w.client_name or 'No company' }}</span>
+        <span class="mono" title="Employee ID">{{ w.emp_id }}</span>{% if w.code %}<span title="Client's employee code">Client code <span class="mono">{{ w.code }}</span></span>{% endif %}<span>{{ w.client_name or 'No company' }}</span>
         <span>{{ w.department or '' }}</span><span>{{ w.designation or '' }}</span>
         <span>Joined {{ w.doj|date }}</span>
         {% if rate %}<span>Rate ₹{{ (rate.basic + rate.vda)|inr }} / month</span>{% endif %}
@@ -46,7 +46,9 @@
   <div class="grid g3">
     <div class="card"><h2>Personal</h2><table class="kv">
       <tr><th>Father / husband</th><td>{{ w.father_name or '' }}</td></tr>
+      <tr><th>Relation</th><td>{{ {'F': 'Father', 'H': 'Husband'}.get(w.relation, '') }}</td></tr>
       <tr><th>Gender</th><td>{{ w.gender or '' }}</td></tr>
+      <tr><th>Marital status</th><td>{{ {'U': 'Unmarried', 'M': 'Married', 'W': 'Widowed', 'D': 'Divorced'}.get(w.marital_status, '') }}</td></tr>
       <tr><th>Date of birth</th><td>{{ w.dob|date }}</td></tr>
       <tr><th>Mobile</th><td class="mono">{{ w.mobile or '' }}</td></tr>
       <tr><th>Aadhaar</th><td class="mono">{{ w.aadhaar or '' }}</td></tr>
@@ -55,6 +57,8 @@
       <tr><th>Local address</th><td>{{ w.local_address or '' }}</td></tr>
     </table></div>
     <div class="card"><h2>Employment</h2><table class="kv">
+      <tr><th>Employee ID</th><td class="mono">{{ w.emp_id }}</td></tr>
+      <tr><th>Client's code</th><td class="mono">{{ w.code or '' }}</td></tr>
       <tr><th>Company</th><td>{{ w.client_name or '' }}</td></tr>
       <tr><th>Department</th><td>{{ w.department or '' }}{% if w.client_dept_name %} <span class="muted">(client: {{ w.client_dept_name }})</span>{% endif %}</td></tr>
       <tr><th>Designation</th><td>{{ w.designation or '' }}</td></tr>
@@ -65,7 +69,8 @@
     </table></div>
     <div class="card"><h2>Statutory and bank</h2><table class="kv">
       <tr><th>PF</th><td>{{ 'Applicable' if w.pf_applicable else 'Not applicable' }}</td></tr>
-      <tr><th>UAN</th><td class="mono">{{ w.uan or '' }}</td></tr>
+      <tr><th>UAN</th><td class="mono">{{ w.uan or '' }}{% if w.pf_applicable and not w.uan %} <span class="badge warn">awaiting</span>{% endif %}</td></tr>
+      <tr><th>EPFO registration</th><td>{% if w.epf_registered_on %}Done {{ w.epf_registered_on|date }}{% elif w.pf_applicable %}<a href="{{ url_for('registrations.index') }}">Pending</a>{% endif %}</td></tr>
       <tr><th>ESI</th><td>{{ 'Applicable' if w.esi_applicable else 'Not applicable' }}</td></tr>
       <tr><th>ESIC IP no.</th><td class="mono">{{ w.esic_ip or '' }}</td></tr>
       <tr><th>Bank account</th><td class="mono">{{ w.bank_account or '' }}</td></tr>
@@ -138,7 +143,7 @@
     {% if can('operator') %}
     <form class="card" method="post" action="{{ url_for('ledger.add') }}">
       <h2>Add an entry</h2>
-      <input type="hidden" name="code" value="{{ w.code }}"><input type="hidden" name="next" value="{{ url_for('workers.profile', wid=w.id, tab='advances') }}">
+      <input type="hidden" name="code" value="{{ w.emp_id }}"><input type="hidden" name="next" value="{{ url_for('workers.profile', wid=w.id, tab='advances') }}">
       <div class="form-grid" style="grid-template-columns:1fr 1fr">
         <div class="field"><label>Type</label><select name="entry_type">{% for t in ['Advance Given','Advance Recovery','Bus Deduction','Fine','Damage/Loss Deduction','Other Deduction','Advance Opening Balance'] %}<option>{{ t }}</option>{% endfor %}</select></div>
         <div class="field"><label>Amount (₹)</label><input type="text" name="amount"></div>

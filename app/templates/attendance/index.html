@@ -23,7 +23,7 @@
 </table></div></div>
 <dialog id="dlg-add"><form method="post" action="{{ url_for('attendance.add') }}">
   <div class="card-head"><h2>Add a worker to {{ sel_month|monthlong }}</h2></div>
-  <div class="card-body"><div class="field"><label>Employee code</label><input type="text" name="code" autofocus></div></div>
+  <div class="card-body"><div class="field"><label>Employee ID or client code</label><input type="text" name="code" autofocus></div></div>
   <div class="card-body btn-row" style="border-top:1px solid var(--line)"><button class="btn primary">Continue</button><button type="button" class="btn" data-close>Cancel</button></div>
 </form></dialog>
 {% endblock %}

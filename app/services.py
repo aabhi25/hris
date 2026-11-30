@@ -9,7 +9,12 @@ from .payroll import worker_month_locked
 
 
 def worker_by_code(con, code: str):
-    return con.execute("SELECT * FROM workers WHERE code = ?", (str(code).strip(),)).fetchone()
+    """Find a worker by the client's code or by our employee ID (e.g. KJS00012)."""
+    c = str(code or "").strip()
+    if not c:
+        return None
+    return con.execute("SELECT * FROM workers WHERE code = ? OR UPPER(emp_id) = UPPER(?) "
+                       "ORDER BY (code = ?) DESC LIMIT 1", (c, c, c)).fetchone()
 
 
 def new_import(con, kind: str, source: str, summary: dict) -> int:

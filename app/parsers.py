@@ -95,6 +95,14 @@ def _code(v) -> str:
     return s
 
 
+EMP_ID = re.compile(r"^[A-Za-z]{1,8}\d{3,}$")
+
+
+def _is_worker_ref(v) -> bool:
+    """A client code (6+ digit number) or one of our employee IDs (e.g. KJS00012)."""
+    return _is_code(v) or bool(EMP_ID.match(_s(v)))
+
+
 def _is_code(v) -> bool:
     n = _num(v)
     return n is not None and n > 100000
@@ -228,9 +236,9 @@ def parse_ledger(rows: list[list]) -> dict:
         if "code" in _s(code_cell).lower():
             continue
         amount = _num(row[4])
-        if not _is_code(code_cell) or amount is None or amount == 0:
+        if not _is_worker_ref(code_cell) or amount is None or amount == 0:
             ignored.append(dict(line=ln, text=_row_text(row)[:120],
-                                reason="Code must be a 6+ digit employee code and Amount a number"))
+                                reason="Code must be an employee ID (e.g. KJS00012) or the client's code, and Amount a number"))
             continue
         d = parse_date(row[0]) if not isinstance(row[0], (dt.date, dt.datetime)) else (
             row[0].date() if isinstance(row[0], dt.datetime) else row[0])

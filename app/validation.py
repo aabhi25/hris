@@ -21,9 +21,8 @@ def _digits(v, n=None, lo=None, hi=None) -> bool:
 def field_errors(w: dict) -> dict:
     """Field -> message, for highlighting the form."""
     e = {}
-    code = (w.get("code") or "").strip()
-    if len(code) < 6:
-        e["code"] = "Code must be 6 or more digits"
+    if (w.get("email") or "").strip() and "@" not in w["email"]:
+        e["email"] = "Email address is not valid"
     for f, label in [("name", "Name"), ("father_name", "Father / husband name"), ("gender", "Gender"),
                      ("designation", "Designation"), ("department", "Department")]:
         if not (w.get(f) or "").strip():
@@ -49,8 +48,8 @@ def field_errors(w: dict) -> dict:
     ifsc = (w.get("ifsc") or "").strip().upper()
     if not ifsc:
         e["ifsc"] = "IFSC is required"
-    elif len(ifsc) != 11 or ifsc[4] != "0":
-        e["ifsc"] = "IFSC must be 11 characters with 0 as the 5th"
+    elif not re.match(r"^[A-Z]{4}0[A-Z0-9]{6}$", ifsc):
+        e["ifsc"] = "IFSC must be 4 letters, then 0, then 6 letters or digits (e.g. SBIN0012852)"
     if not w.get("aadhaar"):
         e["aadhaar"] = "Aadhaar is required"
     elif not _digits(w["aadhaar"], 12):

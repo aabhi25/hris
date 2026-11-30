@@ -2,7 +2,7 @@
 {% block content %}
 <div class="crumb"><a href="{{ url_for('attendance.index') }}">{{ icon('arrow-left', 14) }} Attendance</a> / <a href="{{ url_for('workers.profile', wid=w.id) }}">{{ w.name }}</a></div>
 <div class="page-head"><div><h1>{{ w.name }} · {{ month|monthlong }}</h1>
-<div class="sub"><span class="mono">{{ w.code }}</span> · {% if locked %}<span class="badge ok">{{ icon('lock', 13) }} Locked month: view only</span>{% elif not a %}<span class="badge warn">No attendance yet for this month</span>{% else %}Change any day, then save.{% endif %}</div></div></div>
+<div class="sub"><span class="mono">{{ w.emp_id }}</span>{% if w.code %} · client code <span class="mono">{{ w.code }}</span>{% endif %} · {% if locked %}<span class="badge ok">{{ icon('lock', 13) }} Locked month: view only</span>{% elif not a %}<span class="badge warn">No attendance yet for this month</span>{% else %}Change any day, then save.{% endif %}</div></div></div>
 <form method="post" class="split">
   <div class="card">
     <h2>Days</h2>

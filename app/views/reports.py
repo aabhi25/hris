@@ -154,7 +154,7 @@ def employment_card(wid):
     history = [(m, hist[m].total_days if m in hist else None, hist[m].net if m in hist else None) for m in fy_months(fy)]
     r = current_rate(con, wid)
     data = employment_card_pdf(get_settings(con), w, c, (r["basic"] + r["vda"]) if r else None, history)
-    return send_file(io.BytesIO(data), download_name=f"Employment-card-{w['code']}.pdf", mimetype="application/pdf")
+    return send_file(io.BytesIO(data), download_name=f"Employment-card-{w['emp_id'] or w['code']}.pdf", mimetype="application/pdf")
 
 
 @bp.route("/worker/<int:wid>/service-certificate.pdf")
@@ -165,4 +165,4 @@ def service_certificate(wid):
     total_days = sum(p.total_days for p in worker_history(con, wid))
     data = service_certificate_pdf(get_settings(con), w, c, (r["basic"] + r["vda"]) if r else None, total_days,
                                    request.args.get("remarks") or "")
-    return send_file(io.BytesIO(data), download_name=f"Service-certificate-{w['code']}.pdf", mimetype="application/pdf")
+    return send_file(io.BytesIO(data), download_name=f"Service-certificate-{w['emp_id'] or w['code']}.pdf", mimetype="application/pdf")

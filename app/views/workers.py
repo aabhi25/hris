@@ -9,7 +9,7 @@ from pathlib import Path
 from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for)
 from werkzeug.utils import secure_filename
 
-from ..db import get_db, audit, diff
+from ..db import get_db, audit, diff, next_emp_id
 from ..payroll import worker_history, worker_month_locked
 from ..services import current_rate, advance_balance
 from ..util import iso, month_start, parse_date
@@ -20,16 +20,20 @@ bp = Blueprint("workers", __name__, url_prefix="/workers")
 
 SECTIONS = [
     ("Personal", [
-        ("code", "Employee code", "text", True), ("name", "Full name", "text", True),
-        ("father_name", "Father / husband name", "text", True), ("gender", "Gender", "gender", True),
-        ("dob", "Date of birth", "date", True), ("mobile", "Mobile", "text", True),
-        ("aadhaar", "Aadhaar", "text", True), ("pan", "PAN", "text", False),
+        ("name", "Full name (as on Aadhaar)", "text", True),
+        ("father_name", "Father / husband name", "text", True), ("relation", "Relation", "relation", True),
+        ("gender", "Gender", "gender", True), ("dob", "Date of birth", "date", True),
+        ("marital_status", "Marital status", "marital", True), ("mobile", "Mobile", "text", True),
+        ("email", "Email", "text", False), ("aadhaar", "Aadhaar", "text", True), ("pan", "PAN", "text", False),
+        ("qualification", "Qualification", "text", False),
         ("permanent_address", "Permanent address", "textarea", False),
         ("local_address", "Local address", "textarea", False),
         ("identification_marks", "Identification marks", "text", False),
     ]),
     ("Employment", [
-        ("client_id", "Company / client", "client", True), ("department", "Department", "department", True),
+        ("client_id", "Company / client", "client", True),
+        ("code", "Client's employee code (optional)", "text", False),
+        ("department", "Department", "department", True),
         ("designation", "Designation", "designation", True), ("doj", "Date of joining", "date", True),
         ("register_sr", "Sr. no. in Form XVII", "int", False),
         ("client_name_alias", "Name as printed by client", "text", False),
@@ -77,8 +81,9 @@ def index():
         sql += " AND w.client_id = ?"
         p.append(int(client_filter))
     if q:
-        sql += " AND (w.code LIKE ? OR w.name LIKE ? OR w.uan LIKE ? OR w.mobile LIKE ? OR w.department LIKE ?)"
-        p += [f"%{q}%"] * 5
+        sql += (" AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.uan LIKE ? OR w.mobile LIKE ? "
+                "OR w.department LIKE ?)")
+        p += [f"%{q}%"] * 6
     if status == "working":
         sql += " AND (w.dol IS NULL OR w.dol = '')"
     elif status == "left":
@@ -136,7 +141,7 @@ def _read_form(con):
         else:
             v = form_value(key)
             data[key] = v.upper() if key in ("ifsc", "pan") and v else v
-    data["code"] = (data["code"] or "").replace(" ", "")
+    data["code"] = (data["code"] or "").replace(" ", "") or None
     for k in ("uan", "esic_ip", "bank_account", "aadhaar", "mobile"):
         if data.get(k):
             data[k] = data[k].replace(" ", "")
@@ -162,6 +167,7 @@ def new():
         if basic is None or basic <= 0:
             hard["basic"] = "Basic wage is required"
         if not hard:
+            data["emp_id"] = next_emp_id(con)
             cols = list(data)
             cur = con.execute(f"INSERT INTO workers({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                               [data[c] for c in cols])
@@ -176,24 +182,23 @@ def new():
             con.commit()
             probs = worker_problems(con, get_worker(con, wid))
             if probs["fix"]:
-                flash(f"Worker added. Still to complete: {'; '.join(probs['fix'])}.", "warn")
+                flash(f"Worker added with employee ID {data['emp_id']}. Still to complete: {'; '.join(probs['fix'])}.", "warn")
             else:
-                flash("Worker added.", "ok")
+                flash(f"Worker added with employee ID {data['emp_id']}.", "ok")
             return redirect(url_for("workers.profile", wid=wid))
         flash("Please correct the highlighted fields.", "error")
         ctx = _form_ctx(con, {**data, "basic": basic, "vda": vda, "rate_from": eff}, hard, True)
         return render_template("workers/form.html", **ctx)
     w = {"client_id": cid, "pf_applicable": 1, "esi_applicable": 1, "doj": dt.date.today().isoformat(),
-         "rate_from": month}
+         "rate_from": month, "relation": "F", "marital_status": "U", "emp_id": next_emp_id(con)}
     return render_template("workers/form.html", **_form_ctx(con, w, None, True))
 
 
 def _hard_errors(con, data, wid=0):
     """Errors that stop saving. Everything else is saved and shown as 'to fix'."""
     e = {}
-    if not data.get("code") or not data["code"].isdigit() or len(data["code"]) < 6:
-        e["code"] = "Code must be a number of 6 or more digits"
-    elif con.execute("SELECT 1 FROM workers WHERE code = ? AND id <> ?", (data["code"], wid)).fetchone():
+    if data.get("code") and con.execute("SELECT 1 FROM workers WHERE (code = ? OR emp_id = ?) AND id <> ?",
+                                        (data["code"], data["code"], wid)).fetchone():
         e["code"] = "Another worker already has this code"
     if not data.get("name"):
         e["name"] = "Name is required"

@@ -299,7 +299,7 @@ def documents_zip():
     import datetime as dt
     docs = Path(current_app.config["DOCS_DIR"])
     con = get_db()
-    codes = {str(r["id"]): r["code"] for r in con.execute("SELECT id, code FROM workers")}
+    codes = {str(r["id"]): r["emp_id"] or r["code"] for r in con.execute("SELECT id, emp_id, code FROM workers")}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(docs.rglob("*")):

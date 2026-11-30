@@ -35,6 +35,7 @@ DEFAULT_SETTINGS = {
     "bank_ifsc": "",
     "bank_branch": "",
     "invoice_prefix": "KJS",
+    "emp_id_prefix": "KJS",
     "backup_keep": "30",
 }
 
@@ -64,6 +65,64 @@ def init_schema(con: sqlite3.Connection) -> None:
                     list(DEFAULT_RATES.values()))
     con.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1')")
     con.commit()
+    migrate(con)
+
+
+# ---------------------------------------------------------------- migrations
+
+def _columns(con, table: str) -> set:
+    return {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+
+
+def migrate(con) -> None:
+    """Bring an older database up to the current schema. Safe to run every start-up."""
+    version = int(con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()["value"])
+    if version < 2:
+        _migrate_v2(con)
+
+
+def _migrate_v2(con) -> None:
+    """v2: automatic employee ID (emp_id); the client's code becomes optional; EPFO fields."""
+    import re
+    if "emp_id" not in _columns(con, "workers"):
+        ddl = re.search(r"CREATE TABLE IF NOT EXISTS workers \((.*?)\n\);", SCHEMA.read_text(encoding="utf-8"), re.S).group(1)
+        old_cols = _columns(con, "workers")
+        con.commit()
+        con.execute("PRAGMA foreign_keys = OFF")
+        try:
+            con.execute("BEGIN")
+            con.execute(f"CREATE TABLE workers_v2 ({ddl}\n)")
+            common = [c for c in _columns(con, "workers_v2") if c in old_cols]
+            cols = ", ".join(common)
+            con.execute(f"INSERT INTO workers_v2 ({cols}) SELECT {cols} FROM workers")
+            con.execute("DROP TABLE workers")
+            con.execute("ALTER TABLE workers_v2 RENAME TO workers")
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        finally:
+            con.execute("PRAGMA foreign_keys = ON")
+    for w in con.execute("SELECT id FROM workers WHERE emp_id IS NULL OR emp_id = '' "
+                         "ORDER BY COALESCE(register_sr, 99999), id").fetchall():
+        con.execute("UPDATE workers SET emp_id = ? WHERE id = ?", (next_emp_id(con), w["id"]))
+    con.execute("UPDATE workers SET code = NULL WHERE code = ''")
+    con.execute("UPDATE workers SET relation = 'F' WHERE relation IS NULL OR relation = ''")
+    con.execute("UPDATE workers SET marital_status = 'U' WHERE marital_status IS NULL OR marital_status = ''")
+    con.execute("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
+    con.commit()
+
+
+def next_emp_id(con) -> str:
+    """Next automatic employee ID, e.g. KJS00079 (prefix from Settings)."""
+    row = con.execute("SELECT value FROM settings WHERE key = 'emp_id_prefix'").fetchone()
+    prefix = ((row["value"] if row else "") or "KJS").strip().upper()
+    n = 0
+    for r in con.execute("SELECT emp_id FROM workers WHERE emp_id LIKE ?", (prefix + "%",)):
+        tail = (r["emp_id"] or "")[len(prefix):]
+        if tail.isdigit():
+            n = max(n, int(tail))
+    return f"{prefix}{n + 1:05d}"
 
 
 def get_db() -> sqlite3.Connection:

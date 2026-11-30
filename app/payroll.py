@@ -97,6 +97,8 @@ class PayRow:
     worker_id: int
     code: str
     name: str
+    emp_id: str = ""
+    client_emp_code: str = ""
     father_name: str = ""
     designation: str = ""
     client_id: int | None = None
@@ -187,7 +189,7 @@ def calculate(con, month: str, client_id: int | None = None, worker_id: int | No
     r = rates_for(con, month)
     bd = r["basis_days"]
     dim = days_in_month(month)
-    sql = ("SELECT a.*, w.code, w.name, w.father_name, w.designation, w.department w_dept, "
+    sql = ("SELECT a.*, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.emp_id, w.code client_emp_code, w.name, w.father_name, w.designation, w.department w_dept, "
            "w.client_dept_name, w.register_sr, w.doj, w.mobile, w.aadhaar, w.pan, w.bank_account, w.ifsc, "
            "w.uan, w.esic_ip, w.pf_applicable, w.esi_applicable, w.client_id w_client, "
            "c.code c_code, c.name c_name, c.sort c_sort "
@@ -215,7 +217,8 @@ def calculate(con, month: str, client_id: int | None = None, worker_id: int | No
         rate = _rate_on(con, a["worker_id"], month)
         basic, vda = (rate["basic"], rate["vda"]) if rate else (0.0, 0.0)
         p = PayRow(
-            month=month, worker_id=a["worker_id"], code=a["code"], name=a["name"],
+            month=month, worker_id=a["worker_id"], code=a["code"] or "", name=a["name"],
+            emp_id=a["emp_id"] or "", client_emp_code=a["client_emp_code"] or "",
             father_name=a["father_name"] or "", designation=a["designation"] or "",
             client_id=a["client_id"] or a["w_client"], client_code=a["c_code"] or "", client_name=a["c_name"] or "",
             department=a["department"] or a["w_dept"] or "",
@@ -450,13 +453,13 @@ def run_checks(con, month: str, client_id: int | None = None) -> list[dict]:
         extra = " AND w.client_id = ?"
         params.append(client_id)
     orphan_ot = con.execute(
-        "SELECT w.id worker_id, w.code, w.name, o.actual_hours FROM overtime o JOIN workers w ON w.id = o.worker_id "
+        "SELECT w.id worker_id, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.name, o.actual_hours FROM overtime o JOIN workers w ON w.id = o.worker_id "
         "WHERE o.month = ? AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.worker_id = o.worker_id "
         "AND a.month = o.month)" + extra, params).fetchall()
     add("error", "Overtime entered for workers with no attendance this month", [dict(r) for r in orphan_ot],
         "Import the worker's attendance for the month, or remove the OT entry.")
     orphan_led = con.execute(
-        "SELECT w.id worker_id, w.code, w.name, l.entry_type, l.amount FROM ledger l JOIN workers w ON w.id = l.worker_id "
+        "SELECT w.id worker_id, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.name, l.entry_type, l.amount FROM ledger l JOIN workers w ON w.id = l.worker_id "
         "WHERE l.wage_month = ? AND l.entry_type NOT IN ('Advance Given','Advance Opening Balance') "
         "AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.worker_id = l.worker_id AND a.month = l.wage_month)"
         + extra, params).fetchall()
@@ -470,7 +473,7 @@ def run_checks(con, month: str, client_id: int | None = None) -> list[dict]:
         for w in con.execute(f"SELECT * FROM workers WHERE id IN ({','.join('?' * len(ids))})", ids):
             probs = worker_problems(con, dict(w))["fix"]
             if probs:
-                bad.append(dict(worker_id=w["id"], code=w["code"], name=w["name"], detail="; ".join(probs)))
+                bad.append(dict(worker_id=w["id"], code=w["code"] or w["emp_id"], name=w["name"], detail="; ".join(probs)))
     add("warning", "Workers with incomplete or invalid details", bad, "Open the worker's profile to fix them.")
 
     add("info", "Client's Present total differs from the day codes",
@@ -479,7 +482,7 @@ def run_checks(con, month: str, client_id: int | None = None) -> list[dict]:
 
     # active workers with no attendance
     me = f"{month[:7]}-{days_in_month(month):02d}"
-    sql = ("SELECT w.id worker_id, w.code, w.name FROM workers w WHERE (w.doj IS NULL OR w.doj <= ?) "
+    sql = ("SELECT w.id worker_id, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.name FROM workers w WHERE (w.doj IS NULL OR w.doj <= ?) "
            "AND (w.dol IS NULL OR w.dol = '' OR w.dol >= ?) AND NOT EXISTS "
            "(SELECT 1 FROM attendance a WHERE a.worker_id = w.id AND a.month = ?)")
     p2 = [me, month, month]

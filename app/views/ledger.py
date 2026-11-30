@@ -20,7 +20,7 @@ def index():
     con = get_db()
     month, cid = selected()
     scope = request.args.get("scope", "month")
-    sql = ("SELECT l.*, w.code, w.name, w.designation FROM ledger l JOIN workers w ON w.id = l.worker_id WHERE 1=1")
+    sql = ("SELECT l.*, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.name, w.designation FROM ledger l JOIN workers w ON w.id = l.worker_id WHERE 1=1")
     p = []
     if scope == "month":
         sql += " AND l.wage_month = ?"
@@ -46,7 +46,7 @@ def add():
     etype = form_value("entry_type")
     wage_month = month_start(form_value("wage_month") or month)
     if not w:
-        flash("No worker with that code.", "error")
+        flash("No worker with that employee ID or client code.", "error")
     elif not amount:
         flash("Enter the amount.", "error")
     elif etype not in LEDGER_TYPES:

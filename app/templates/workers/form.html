@@ -5,6 +5,9 @@
 <div class="page-head"><div><h1>{{ 'Add a worker' if is_new else 'Edit ' ~ w.name }}</h1>
 <div class="sub">Fields marked * are needed for payroll and registers. You can save now and complete the rest later; missing items show as "Fix".</div></div></div>
 <form method="post" class="card">
+  <div class="note" style="margin-bottom:20px;display:flex;gap:12px;align-items:center">{{ icon('user', 18) }}
+    <div><b>Employee ID: <span class="mono" style="font-size:14px;color:var(--brand)">{{ w.emp_id or '' }}</span></b>
+    <div class="small muted">{% if is_new %}Given automatically when you save.{% else %}Given automatically; it never changes.{% endif %} The client's own code, if any, goes under Employment.</div></div></div>
   {% for title, fields in sections %}
   <fieldset><legend>{{ title }}</legend><div class="form-grid">
     {% for key, label, kind, req in fields %}
@@ -14,6 +17,8 @@
         {% if errors.get(key) %}<div class="err">{{ errors[key] }}</div>{% endif %}</div>
       {% elif kind == 'department' %}{{ field(key, label, w.get(key), 'select', errors, req, departments) }}
       {% elif kind == 'designation' %}{{ field(key, label, w.get(key), 'select', errors, req, designations) }}
+      {% elif kind == 'relation' %}{{ field(key, label, w.get(key) or 'F', 'select', errors, req, [('F', 'Father'), ('H', 'Husband')]) }}
+      {% elif kind == 'marital' %}{{ field(key, label, w.get(key) or 'U', 'select', errors, req, [('U', 'Unmarried'), ('M', 'Married'), ('W', 'Widowed'), ('D', 'Divorced')]) }}
       {% elif kind == 'gender' %}{{ field(key, label, w.get(key), 'select', errors, req, ['Male', 'Female', 'Other']) }}
       {% elif kind == 'bool' %}{{ field(key, label, w.get(key), 'bool', errors) }}
       {% elif kind == 'int' %}{{ field(key, label, w.get(key), 'number', errors, req, hint='Blank = next number') }}

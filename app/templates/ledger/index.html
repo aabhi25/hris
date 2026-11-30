@@ -17,7 +17,7 @@
 <dialog id="dlg-add" style="width:min(620px,94vw)"><form method="post" action="{{ url_for('ledger.add') }}">
   <div class="card-head"><h2>Add an entry</h2></div>
   <div class="card-body"><div class="form-grid" style="grid-template-columns:1fr 1fr">
-    <div class="field"><label>Employee code</label><input type="text" name="code" required></div>
+    <div class="field"><label>Employee ID or client code</label><input type="text" name="code" required></div>
     <div class="field"><label>Type</label><select name="entry_type">{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></div>
     <div class="field"><label>Amount (₹)</label><input type="text" name="amount" required></div>
     <div class="field"><label>Date</label><input type="date" name="entry_date" value="{{ today }}"></div>

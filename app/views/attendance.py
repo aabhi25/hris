@@ -162,6 +162,6 @@ def add():
     month, _ = selected()
     w = worker_by_code(con, form_value("code") or "")
     if not w:
-        flash("No worker with that code.", "error")
+        flash("No worker with that employee ID or client code.", "error")
         return redirect(url_for("attendance.index"))
     return redirect(url_for("attendance.edit", wid=w["id"], month=month))

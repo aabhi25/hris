@@ -73,9 +73,11 @@ CREATE TABLE IF NOT EXISTS clients (
 
 CREATE TABLE IF NOT EXISTS workers (
     id                INTEGER PRIMARY KEY,
-    code              TEXT NOT NULL UNIQUE,
+    emp_id            TEXT UNIQUE,   -- our own ID, generated automatically (e.g. KJS00001)
+    code              TEXT UNIQUE,   -- the client's employee code, if the client gives one
     name              TEXT NOT NULL,
     father_name       TEXT,
+    relation          TEXT DEFAULT 'F',  -- F = father, H = husband (EPFO)
     gender            TEXT,
     dob               TEXT,
     doj               TEXT,
@@ -96,6 +98,11 @@ CREATE TABLE IF NOT EXISTS workers (
     permanent_address TEXT,
     local_address     TEXT,
     identification_marks TEXT,
+    marital_status    TEXT DEFAULT 'U',  -- U unmarried, M married, W widowed, D divorced (EPFO)
+    qualification     TEXT,
+    email             TEXT,
+    epf_registered_on TEXT,          -- date marked as registered with EPFO
+    esic_registered_on TEXT,
     register_sr       INTEGER,       -- Sr. no. in Form XVII / register
     dol               TEXT,          -- date of leaving
     leaving_reason    TEXT,

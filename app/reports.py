@@ -194,7 +194,7 @@ def advances(con, month, client_id):
 
 def entries(con, month, client_id):
     params = [month]
-    sql = ("SELECT l.*, w.code, w.name, w.designation FROM ledger l JOIN workers w ON w.id = l.worker_id "
+    sql = ("SELECT l.*, COALESCE(NULLIF(w.code, ''), w.emp_id) code, w.name, w.designation FROM ledger l JOIN workers w ON w.id = l.worker_id "
            "WHERE l.wage_month = ?")
     if client_id:
         sql += " AND w.client_id = ?"
@@ -322,7 +322,8 @@ def workmen(con, month, client_id):
         d["sr"] = i
         d["sign"] = ""
         out.append(d)
-    cols = [Col("sr", "Sl", "int", 0.4), Col("code", "Code", "code", 1.1), Col("name", "Name of workman", "text", 1.8),
+    cols = [Col("sr", "Sl", "int", 0.4), Col("emp_id", "Employee ID", "code", 1.1), Col("code", "Client code", "code", 1.1),
+            Col("name", "Name of workman", "text", 1.8),
             Col("father_name", "Father's / husband's name", "text", 1.6), Col("gender", "Sex", "text", 0.6),
             Col("dob", "Date of birth", "date", 0.9), Col("age", "Age", "int", 0.4),
             Col("designation", "Designation", "text", 1.1), Col("client_name", "Principal employer / site", "text", 1.3),
