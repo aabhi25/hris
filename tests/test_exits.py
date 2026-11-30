@@ -125,7 +125,7 @@ def test_name_from_client_sheet(client):
     client.post("/select", data={"month": "2026-11-01", "client": "all"})
     # screens and the muster show the sheet name; the worker's own name stays on statutory documents
     lst = client.get("/workers/").data.decode()
-    assert "SHEET NAME ONE" in lst and w["name"] in lst
+    assert "<b>SHEET NAME ONE</b>" in lst and f'title="{w["name"]}"' in lst      # own name only on hover
     assert "SHEET NAME ONE" in client.get("/attendance/").data.decode()
     assert "SHEET NAME ONE" in client.get("/payroll/").data.decode()
     assert "SHEET NAME ONE" in client.get("/reports/muster").data.decode()
