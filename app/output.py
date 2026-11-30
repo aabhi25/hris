@@ -12,7 +12,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table as RLTable,
                                 TableStyle)
 
-from .util import fmt_date, inr, parse_date, rupees_in_words, month_label
+from .util import fmt_date, inr, parse_date, rupees_in_words, month_label, worker_code
 
 # ---------------------------------------------------------------- fonts (Poppins, SIL Open Font License)
 from pathlib import Path as _Path
@@ -297,8 +297,7 @@ def wage_slips_pdf(rows, settings, clients, pay_date=None, rates=None) -> bytes:
             kv("Principal employer", c.get("principal_employer") or c.get("name", "")),
             kv("Wage period", f"{fmt_date(p.month)} to {fmt_date(p.month[:8] + str(p.days_in_month))}",
                "Date of payment", fmt_date(pay_date) if pay_date else ""),
-            kv("Name of workman", p.name, "Employee ID",
-               (p.emp_id or p.code) + (f" (client code {p.client_emp_code})" if p.client_emp_code and p.emp_id else "")),
+            kv("Name of workman", p.name, "Employee code", p.code),
             kv("Father's / husband's name", p.father_name, "Sr. in register", str(p.register_sr if p.register_sr != 9000 else "")),
             kv("Designation", p.designation, "Department", p.department),
             kv("UAN", p.uan, "ESIC IP no.", p.esic_ip),
@@ -443,6 +442,7 @@ def _card(settings, w, client, title, form, rows_extra, history=None, remarks=No
         ("Name of establishment / principal employer", (client or {}).get("principal_employer") or (client or {}).get("name", "")),
         ("Nature and location of work", f"{(client or {}).get('service_description') or ''}, {(client or {}).get('location') or ''}"),
         ("Sl. no. in register of workmen", str(w.get("register_sr") or "")),
+        ("Employee code", worker_code(w)),
         ("Name of workman", w.get("name")), ("Father's / husband's name", w.get("father_name")),
         ("Date of birth", fmt_date(w.get("dob"))),
     ]

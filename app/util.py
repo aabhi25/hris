@@ -178,6 +178,12 @@ def rupees_in_words(amount) -> str:
     return "Rupees " + " ".join(parts) + " Only"
 
 
+def worker_code(w) -> str:
+    """The code shown everywhere: the client's employee code, or our KJS ID when there is none."""
+    get = w.get if hasattr(w, "get") else (lambda k: w[k] if k in w.keys() else None)
+    return (get("code") or "").strip() or (get("emp_id") or "")
+
+
 def clean_code(v) -> str:
     """Employee codes arrive as numbers, floats or text: normalise to text."""
     if v is None:

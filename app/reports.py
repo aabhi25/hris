@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from .db import get_settings, rates_for
 from .payroll import month_rows, totals, PayRow, FORM_REF
-from .util import month_label, month_end, fmt_date, days_in_month, parse_date
+from .util import month_label, month_end, fmt_date, days_in_month, parse_date, worker_code
 
 
 @dataclass
@@ -314,6 +314,7 @@ def workmen(con, month, client_id):
     out = []
     for i, w in enumerate(con.execute(sql + " ORDER BY COALESCE(w.register_sr, 99999), w.id", p), 1):
         d = dict(w)
+        d["code"] = worker_code(d)
         dob = parse_date(w["dob"])
         d["age"] = (parse_date(month_end(month)).year - dob.year) if dob else ""
         r = con.execute("SELECT basic + vda t FROM wage_rates WHERE worker_id = ? AND effective_from <= ? "
@@ -322,8 +323,7 @@ def workmen(con, month, client_id):
         d["sr"] = i
         d["sign"] = ""
         out.append(d)
-    cols = [Col("sr", "Sl", "int", 0.4), Col("emp_id", "Employee ID", "code", 1.1), Col("code", "Client code", "code", 1.1),
-            Col("name", "Name of workman", "text", 1.8),
+    cols = [Col("sr", "Sl", "int", 0.4), Col("code", "Code", "code", 1.1), Col("name", "Name of workman", "text", 1.8),
             Col("father_name", "Father's / husband's name", "text", 1.6), Col("gender", "Sex", "text", 0.6),
             Col("dob", "Date of birth", "date", 0.9), Col("age", "Age", "int", 0.4),
             Col("designation", "Designation", "text", 1.1), Col("client_name", "Principal employer / site", "text", 1.3),

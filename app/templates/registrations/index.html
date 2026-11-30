@@ -32,11 +32,11 @@
     <b>3.</b> When EPFO issues the UANs, type each one in its row and click <b>Save UANs</b>. Workers with a UAN leave this list.
   </div>
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Employee ID</th><th>Name</th><th>Joined</th><th>Date of birth</th><th>Father / husband</th><th>Aadhaar</th><th class="num">Wages</th><th>Status</th><th style="width:170px">UAN (12 digits)</th></tr></thead>
+    <thead><tr><th>Code</th><th>Name</th><th>Joined</th><th>Date of birth</th><th>Father / husband</th><th>Aadhaar</th><th class="num">Wages</th><th>Status</th><th style="width:170px">UAN (12 digits)</th></tr></thead>
     <tbody>
     {% for r in epfo %}{% set w = r.worker %}
     <tr>
-      <td class="code"><a href="{{ url_for('workers.profile', wid=w.id) }}">{{ w.emp_id }}</a></td>
+      <td class="code"><a href="{{ url_for('workers.profile', wid=w.id) }}">{{ w|wcode }}</a></td>
       <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w.name }}</b></a></td>
       <td class="nowrap">{{ w.doj|date }}</td>
       <td class="nowrap">{{ r.fields[3] }}</td><td>{{ r.fields[6] }} <span class="muted small">({{ r.fields[7] }})</span></td>

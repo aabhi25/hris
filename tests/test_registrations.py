@@ -148,3 +148,22 @@ def test_upgrade_from_version_1(tmp_path):
     assert rows == [("KJS00001", "690000001", "A"), ("KJS00002", "690000002", "B")]
     con.execute("INSERT INTO workers (emp_id, name) VALUES ('KJS00003', 'No code')")   # code is optional now
     assert con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "2"
+
+
+def test_client_code_first_everywhere(client):
+    """Reports and lists show the client's code; the KJS ID only when there is no client code."""
+    from app.util import worker_code
+    assert worker_code({"code": "690000532", "emp_id": "KJS00001"}) == "690000532"
+    assert worker_code({"code": None, "emp_id": "KJS00079"}) == "KJS00079"
+    assert worker_code({"code": "  ", "emp_id": "KJS00079"}) == "KJS00079"
+    client.post("/select", data={"month": "2026-10-01", "client": "1"})
+    workers = client.get("/workers/?status=all").data.decode()
+    assert "690000532" in workers and ">KJS00001<" not in workers          # client code shown, KJS ID only on hover
+    assert ">KJS00079<" in workers                                          # no client code: KJS ID shown
+    register = client.get("/reports/workmen").data.decode()
+    assert "690000532" in register and ">KJS00001<" not in register
+    from app.payroll import calculate
+    rows = {p.worker_id: p for p in calculate(_db(client), "2026-10-01")}
+    assert all(p.code == (p.client_emp_code or p.emp_id) for p in rows.values())
+    ecr = client.get("/reports/ecr.xlsx")
+    assert ecr.status_code == 200

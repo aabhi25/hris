@@ -12,7 +12,7 @@
         {% if probs.fix %}<span class="badge err">{{ probs.fix|length }} to fix</span>{% endif %}
       </h1>
       <div class="meta">
-        <span class="mono" title="Employee ID">{{ w.emp_id }}</span>{% if w.code %}<span title="Client's employee code">Client code <span class="mono">{{ w.code }}</span></span>{% endif %}<span>{{ w.client_name or 'No company' }}</span>
+        <span class="mono" title="Code used on reports">{{ w|wcode }}</span>{% if w.code %}<span class="muted" title="KJS ID">KJS ID <span class="mono">{{ w.emp_id }}</span></span>{% endif %}<span>{{ w.client_name or 'No company' }}</span>
         <span>{{ w.department or '' }}</span><span>{{ w.designation or '' }}</span>
         <span>Joined {{ w.doj|date }}</span>
         {% if rate %}<span>Rate ₹{{ (rate.basic + rate.vda)|inr }} / month</span>{% endif %}
@@ -57,8 +57,8 @@
       <tr><th>Local address</th><td>{{ w.local_address or '' }}</td></tr>
     </table></div>
     <div class="card"><h2>Employment</h2><table class="kv">
-      <tr><th>Employee ID</th><td class="mono">{{ w.emp_id }}</td></tr>
-      <tr><th>Client's code</th><td class="mono">{{ w.code or '' }}</td></tr>
+      <tr><th>Client's code</th><td class="mono">{{ w.code or '-' }}</td></tr>
+      <tr><th>KJS ID</th><td class="mono">{{ w.emp_id }}</td></tr>
       <tr><th>Company</th><td>{{ w.client_name or '' }}</td></tr>
       <tr><th>Department</th><td>{{ w.department or '' }}{% if w.client_dept_name %} <span class="muted">(client: {{ w.client_dept_name }})</span>{% endif %}</td></tr>
       <tr><th>Designation</th><td>{{ w.designation or '' }}</td></tr>

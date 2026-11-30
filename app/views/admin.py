@@ -15,7 +15,7 @@ from werkzeug.security import generate_password_hash
 from .. import security
 from ..db import get_db, get_settings, set_setting, audit, backup, restore, diff
 from ..importer import import_workbook as do_import
-from ..util import month_start, iso
+from ..util import month_start, iso, worker_code
 from . import require, form_float, form_value
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -299,7 +299,7 @@ def documents_zip():
     import datetime as dt
     docs = Path(current_app.config["DOCS_DIR"])
     con = get_db()
-    codes = {str(r["id"]): r["emp_id"] or r["code"] for r in con.execute("SELECT id, emp_id, code FROM workers")}
+    codes = {str(r["id"]): worker_code(r) for r in con.execute("SELECT id, emp_id, code FROM workers")}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(docs.rglob("*")):
