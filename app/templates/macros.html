@@ -66,3 +66,29 @@
 </form>
 {% endif %}
 {% endmacro %}
+
+{# Download pop-up: tick the heads (columns), then Excel or PDF. Remembers the choice per page.
+   heads = [(key, label, kind, width, default)], hidden = {name: value} filters to carry over. #}
+{% macro download_dialog(id, title, heads, xlsx_url, pdf_url, hidden={}) %}
+<dialog id="{{ id }}" style="width:min(680px,94vw)">
+  <form method="get" target="_blank" data-heads="{{ id }}">
+    {% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v or '' }}">{% endfor %}
+    <div class="card-head"><h2>{{ title }}</h2>
+      <div class="actions"><button type="button" class="btn sm ghost" data-heads-all>Select all</button>
+        <button type="button" class="btn sm ghost" data-heads-none>Clear</button></div></div>
+    <div class="card-body">
+      <p class="muted small" style="margin-top:0">Tick the columns (heads) to include. Your choice is remembered on this computer.</p>
+      <div class="heads-grid">
+        {% for k, label, kind, width, default in heads %}
+        <label class="check"><input type="checkbox" name="h" value="{{ k }}" {{ 'checked' if default }}> {{ label }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card-body btn-row" style="border-top:1px solid var(--line)">
+      <button class="btn primary" formaction="{{ xlsx_url }}">{{ icon('download', 16) }} Excel</button>
+      <button class="btn" formaction="{{ pdf_url }}">{{ icon('printer', 16) }} PDF</button>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+    </div>
+  </form>
+</dialog>
+{% endmacro %}

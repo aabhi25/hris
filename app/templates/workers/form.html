@@ -19,6 +19,7 @@
       {% elif kind == 'designation' %}{{ field(key, label, w.get(key), 'select', errors, req, designations) }}
       {% elif kind == 'relation' %}{{ field(key, label, w.get(key) or 'F', 'select', errors, req, [('F', 'Father'), ('H', 'Husband')]) }}
       {% elif kind == 'marital' %}{{ field(key, label, w.get(key) or 'U', 'select', errors, req, [('U', 'Unmarried'), ('M', 'Married'), ('W', 'Widowed'), ('D', 'Divorced')]) }}
+      {% elif kind == 'blood' %}{{ field(key, label, w.get(key), 'select', errors, req, ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']) }}
       {% elif kind == 'gender' %}{{ field(key, label, w.get(key), 'select', errors, req, ['Male', 'Female', 'Other']) }}
       {% elif kind == 'bool' %}{{ field(key, label, w.get(key), 'bool', errors) }}
       {% elif kind == 'int' %}{{ field(key, label, w.get(key), 'number', errors, req, hint='Blank = next number') }}

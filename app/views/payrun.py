@@ -24,7 +24,8 @@ def index():
         client_locks = con.execute(
             "SELECT c.id, c.name, l.locked_at FROM clients c LEFT JOIN payroll_locks l ON l.client_id = c.id "
             "AND l.month = ? WHERE c.active = 1 ORDER BY c.sort, c.id", (month,)).fetchall()
-    return render_template("payroll/index.html", rows=rows, t=totals(rows), checks=checks,
+    from ..exports import PAYROLL_HEADS
+    return render_template("payroll/index.html", rows=rows, t=totals(rows), checks=checks, heads=PAYROLL_HEADS,
                            errors=blocking_count(checks), lock=lock, client_locks=client_locks,
                            view=request.args.get("view", "summary"))
 
@@ -75,3 +76,36 @@ def unlock():
     con.commit()
     flash("Month reopened. Lock it again after making the corrections.", "warn")
     return redirect(url_for("payrun.index"))
+
+
+@bp.route("/export.<fmt>")
+def export(fmt):
+    import datetime as dt
+    import io
+    from flask import send_file
+    from ..db import get_settings
+    from ..exports import payroll_table
+    from ..output import table_xlsx, table_pdf
+    from ..util import month_label
+    if fmt not in ("xlsx", "pdf"):
+        abort(404)
+    con = get_db()
+    month, cid = selected()
+    rows = month_rows(con, month, cid)
+    company = "All companies"
+    if cid:
+        c = con.execute("SELECT name FROM clients WHERE id = ?", (cid,)).fetchone()
+        company = c["name"] if c else company
+    locked = bool(cid and lock_info(con, month, cid))
+    header = [("Company", company), ("Month", month_label(month, True)), ("Workers", str(len(rows))),
+              ("Status", "Locked" if locked else "Open (figures can still change)")]
+    t = payroll_table(rows, request.args.getlist("h"), header)
+    t.title = f"Payroll: {month_label(month, True)}"
+    name = f"Payroll_{company.replace(' ', '-')}_{month[:7]}.{fmt}"
+    audit(con, "export", "payroll", fmt, {"month": month, "client": cid, "heads": [c.key for c in t.columns]})
+    con.commit()
+    if fmt == "xlsx":
+        return send_file(io.BytesIO(table_xlsx(t)), as_attachment=True, download_name=name,
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return send_file(io.BytesIO(table_pdf(t, get_settings(con).get("company_name", ""))), download_name=name,
+                     mimetype="application/pdf")

@@ -460,3 +460,8 @@ dialog .card-head { padding: 18px 22px; }
 .lock-form { display: flex; align-items: center; gap: 10px; }
 .lock-form .check { min-height: 0; font-size: 12.5px; color: var(--ink-2); padding: 0 10px; height: 40px; border-radius: 10px;
                     border: 1px dashed #f3a7b8; background: var(--err-soft); }
+
+/* download pop-up: heads to include */
+.heads-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; }
+.heads-grid .check { min-height: 32px; font-weight: 400; font-size: 13px; }
+@media (max-width: 640px) { .heads-grid { grid-template-columns: 1fr 1fr; } }

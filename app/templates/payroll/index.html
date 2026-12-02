@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% from 'macros.html' import check_list, goto_latest with context %}
+{% extends 'base.html' %}{% from 'macros.html' import check_list, goto_latest with context %}{% from 'macros.html' import download_dialog %}
 {% block title %}Payroll{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Payroll · {{ sel_month|monthlong }}</h1>
@@ -6,13 +6,14 @@
 {% elif sel_client_id %}<span class="badge warn">Open</span> Live figures: they change as attendance, rates or deductions change.
 {% else %}All companies. Choose one company in the top bar to lock its month.{% endif %}</div></div>
 <div class="actions">
-  <a class="btn" href="{{ url_for('reports.xlsx', key='wages') }}">{{ icon('download', 16) }} Excel</a>
+  <button class="btn" data-open="dl-payroll" {{ 'disabled' if not rows }}>{{ icon('download', 16) }} Download</button>
   {% if sel_client_id and not lock and can('operator') %}
   <form class="lock-form" method="post" action="{{ url_for('payrun.lock') }}" data-confirm="Lock {{ sel_month|monthlong }}? After locking, attendance, OT and deductions for this month cannot change unless an administrator reopens it.">
     {% if errors and can('admin') %}<label class="check" title="Administrators can lock even with blocking problems"><input type="checkbox" name="override" value="1"> Lock anyway</label>{% endif %}
     <button class="btn primary" {{ 'disabled' if errors and not can('admin') }}>{{ icon('lock', 16) }} Lock month</button></form>
   {% elif lock and can('admin') %}<button class="btn" data-open="dlg-unlock">{{ icon('unlock', 16) }} Reopen month</button>{% endif %}
 </div></div>
+{{ download_dialog('dl-payroll', 'Download payroll · ' ~ (sel_month|monthlong), heads, url_for('payrun.export', fmt='xlsx'), url_for('payrun.export', fmt='pdf')) }}
 <div class="kpis">
   <div class="kpi t-indigo"><div class="kico">{{ icon('users', 18) }}</div><div class="k">Workers</div><div class="v">{{ t.count }}</div></div>
   <div class="kpi t-sky"><div class="kico">{{ icon('calendar', 18) }}</div><div class="k">Paid days</div><div class="v">{{ t.total_days|days }}</div></div>

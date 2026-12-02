@@ -1,9 +1,13 @@
-{% extends 'base.html' %}{% block title %}Workers{% endblock %}
+{% extends 'base.html' %}{% from 'macros.html' import download_dialog %}{% block title %}Workers{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><h1>Workers</h1><div class="sub">{{ rows|length }} shown{% if counts.fix %} · <a href="{{ url_for('workers.index', status='fix', client=client_filter) }}">{{ counts.fix }} need fixing</a>{% endif %}</div></div>
-  <div class="actions">{% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.new') }}">{{ icon('plus', 16) }} Add worker</a>{% endif %}</div>
+  <div class="actions">
+    <button class="btn" data-open="dl-workers">{{ icon('download', 16) }} Download</button>
+    <a class="btn" href="{{ url_for('workers.id_cards', status=status, client=client_filter, q=q) }}" target="_blank" title="ID cards for the workers in this list">{{ icon('user', 16) }} ID cards</a>
+    {% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.new') }}">{{ icon('plus', 16) }} Add worker</a>{% endif %}</div>
 </div>
+{{ download_dialog('dl-workers', 'Download workers (' ~ rows|length ~ ')', heads, url_for('workers.export', fmt='xlsx'), url_for('workers.export', fmt='pdf'), {'status': status, 'client': client_filter, 'q': q}) }}
 <form class="filters" method="get">
   <input type="search" name="q" value="{{ q }}" placeholder="Search name, ID, code, UAN, mobile" data-filter="#wt">
   <select name="client" onchange="this.form.submit()">

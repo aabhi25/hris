@@ -21,6 +21,7 @@
     </div>
     <div class="btn-row">
       {% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.edit', wid=w.id) }}">{{ icon('edit', 16) }} Edit details</a>{% endif %}
+      <a class="btn" href="{{ url_for('workers.id_card', wid=w.id) }}" target="_blank">{{ icon('user', 16) }} ID card</a>
       <a class="btn" href="{{ url_for('reports.employment_card', wid=w.id) }}" target="_blank">{{ icon('printer', 16) }} Employment card</a>
       {% if can('operator') %}
         {% if w.dol %}
@@ -52,6 +53,8 @@
       <tr><th>Marital status</th><td>{{ {'U': 'Unmarried', 'M': 'Married', 'W': 'Widowed', 'D': 'Divorced'}.get(w.marital_status, '') }}</td></tr>
       <tr><th>Date of birth</th><td>{{ w.dob|date }}</td></tr>
       <tr><th>Mobile</th><td class="mono">{{ w.mobile or '' }}</td></tr>
+      <tr><th>Blood group</th><td>{{ w.blood_group or '' }}</td></tr>
+      <tr><th>Emergency contact</th><td>{{ w.emergency_contact or '' }}</td></tr>
       <tr><th>Aadhaar</th><td class="mono">{{ w.aadhaar or '' }}</td></tr>
       <tr><th>PAN</th><td class="mono">{{ w.pan or '' }}</td></tr>
       <tr><th>Permanent address</th><td>{{ w.permanent_address or '' }}</td></tr>

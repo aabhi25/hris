@@ -190,5 +190,26 @@
       xhr.send(new FormData(imp));
     });
   }
+
+  // Download pop-ups: remember the ticked heads per page; select all / clear.
+  document.querySelectorAll("form[data-heads]").forEach(function (f) {
+    var key = "kjs-heads-" + f.getAttribute("data-heads");
+    var boxes = f.querySelectorAll('input[name="h"]');
+    try {
+      var saved = JSON.parse(localStorage.getItem(key) || "null");
+      if (saved && saved.length) boxes.forEach(function (b) { b.checked = saved.indexOf(b.value) >= 0; });
+    } catch (e) { /* storage unavailable: keep the defaults */ }
+    function save() {
+      try {
+        localStorage.setItem(key, JSON.stringify(Array.prototype.filter.call(boxes, function (b) { return b.checked; })
+          .map(function (b) { return b.value; })));
+      } catch (e) { /* ignore */ }
+    }
+    boxes.forEach(function (b) { b.addEventListener("change", save); });
+    var all = f.querySelector("[data-heads-all]"), none = f.querySelector("[data-heads-none]");
+    if (all) all.addEventListener("click", function () { boxes.forEach(function (b) { b.checked = true; }); save(); });
+    if (none) none.addEventListener("click", function () { boxes.forEach(function (b) { b.checked = false; }); save(); });
+    f.addEventListener("submit", function () { setTimeout(function () { var d = f.closest("dialog"); if (d) d.close(); }, 50); });
+  });
 })();
 

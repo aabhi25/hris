@@ -27,6 +27,8 @@ SECTIONS = [
         ("marital_status", "Marital status", "marital", True), ("mobile", "Mobile", "text", True),
         ("email", "Email", "text", False), ("aadhaar", "Aadhaar", "text", True), ("pan", "PAN", "text", False),
         ("qualification", "Qualification", "text", False),
+        ("blood_group", "Blood group", "blood", False),
+        ("emergency_contact", "Emergency contact (name and phone)", "text", False),
         ("permanent_address", "Permanent address", "textarea", False),
         ("local_address", "Local address", "textarea", False),
         ("identification_marks", "Identification marks", "text", False),
@@ -69,15 +71,8 @@ def get_worker(con, wid):
     return dict(w)
 
 
-@bp.route("/")
-def index():
-    con = get_db()
-    month, cid = selected()
-    q = (request.args.get("q") or "").strip()
-    status = request.args.get("status", "working")
-    if status == "left":
-        return redirect(url_for("workers.exited"))
-    client_filter = request.args.get("client", str(cid) if cid else "all")
+def list_rows(con, month, status, client_filter, q):
+    """The workers shown on the list for a tab (working / fix / exited / all), company and search."""
     sql = ("SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id WHERE 1=1")
     p = []
     if client_filter and client_filter != "all":
@@ -87,28 +82,42 @@ def index():
         sql += (" AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.client_name_alias LIKE ? "
                 "OR w.uan LIKE ? OR w.mobile LIKE ? OR w.department LIKE ?)")
         p += [f"%{q}%"] * 7
-    if status == "working":
+    if status in ("working", "fix"):
         sql += " AND (w.dol IS NULL OR w.dol = '')"
-    elif status == "left":
+    elif status == "exited":
         sql += " AND w.dol IS NOT NULL AND w.dol <> ''"
-    rows = []
-    counts = {"fix": 0}
-    for w in con.execute(sql + " ORDER BY COALESCE(w.register_sr, 99999), w.name", p):
+    order = " ORDER BY w.dol DESC, w.name" if status == "exited" else " ORDER BY COALESCE(w.register_sr, 99999), w.name"
+    rows, fix_count = [], 0
+    for w in con.execute(sql + order, p):
         w = dict(w)
         probs = worker_problems(con, w)
         w["fix"] = probs["fix"]
         w["confirm"] = probs["confirm"]
         r = current_rate(con, w["id"], month)
         w["rate"] = (r["basic"] + r["vda"]) if r else None
-        if probs["fix"]:
-            counts["fix"] += 1
+        if probs["fix"] and not w["dol"]:
+            fix_count += 1
         if status == "fix" and not probs["fix"]:
             continue
         rows.append(w)
+    return rows, fix_count
+
+
+@bp.route("/")
+def index():
+    con = get_db()
+    month, cid = selected()
+    q = (request.args.get("q") or "").strip()
+    status = request.args.get("status", "working")
+    if status == "left":
+        return redirect(url_for("workers.exited"))
+    client_filter = request.args.get("client", str(cid) if cid else "all")
+    rows, fix_count = list_rows(con, month, status, client_filter, q)
     from ..exits import missing_workers, exit_file_rows
     exits_count = len(missing_workers(con, cid)["rows"]) + sum(r["ok"] for r in exit_file_rows(con, cid))
+    from ..exports import WORKER_HEADS
     return render_template("workers/index.html", rows=rows, q=q, status=status, client_filter=client_filter,
-                           counts=counts, exits_count=exits_count)
+                           counts={"fix": fix_count}, exits_count=exits_count, heads=WORKER_HEADS)
 
 
 @bp.route("/<int:wid>")
@@ -444,5 +453,89 @@ def exited():
         p += [f"%{q}%"] * 5
     rows = [dict(r) for r in con.execute(sql + " ORDER BY w.dol DESC, w.name", p)]
     exits_count = len(missing_workers(con, cid)["rows"]) + sum(r["ok"] for r in exit_file_rows(con, cid))
+    from ..exports import WORKER_HEADS
+    heads = [(k, l, kind, w, d or k in ("dol",)) for k, l, kind, w, d in WORKER_HEADS]
     return render_template("workers/exited.html", rows=rows, q=q, status="exited", exits_count=exits_count,
-                           reasons=REASON_LABEL, short=REASON_SHORT)
+                           reasons=REASON_LABEL, short=REASON_SHORT, heads=heads)
+
+
+# ---------------------------------------------------------------- downloads
+
+@bp.route("/export.<fmt>")
+def export(fmt):
+    from ..exports import workers_table
+    from ..output import table_xlsx, table_pdf
+    from ..db import get_settings
+    if fmt not in ("xlsx", "pdf"):
+        abort(404)
+    con = get_db()
+    month, cid = selected()
+    status = request.args.get("status", "working")
+    client_filter = request.args.get("client", str(cid) if cid else "all")
+    q = (request.args.get("q") or "").strip()
+    rows, _ = list_rows(con, month, status, client_filter, q)
+    company = "All companies"
+    if client_filter and client_filter != "all":
+        c = con.execute("SELECT name FROM clients WHERE id = ?", (int(client_filter),)).fetchone()
+        company = c["name"] if c else company
+    label = {"working": "Working", "fix": "Needs fixing", "exited": "Exited", "all": "All workers"}.get(status, status)
+    header = [("Company", company), ("List", label + (f' (search "{q}")' if q else "")),
+              ("Workers", str(len(rows))), ("Downloaded", dt.date.today().strftime("%d-%m-%Y"))]
+    t = workers_table(rows, request.args.getlist("h"), header)
+    t.title = f"Workers: {label}"
+    name = f"Workers_{label.replace(' ', '-')}_{company.replace(' ', '-')}_{dt.date.today():%Y-%m-%d}.{fmt}"
+    audit(con, "export", "workers", fmt, {"rows": len(rows), "status": status, "heads": [c.key for c in t.columns]})
+    con.commit()
+    if fmt == "xlsx":
+        return send_file(io.BytesIO(table_xlsx(t)), as_attachment=True, download_name=name,
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return send_file(io.BytesIO(table_pdf(t, get_settings(con).get("company_name", ""))), download_name=name,
+                     mimetype="application/pdf")
+
+
+# ---------------------------------------------------------------- ID cards
+
+def _card(con, w) -> dict:
+    from ..util import worker_code
+    photo = None
+    for d in con.execute("SELECT filename FROM worker_documents WHERE worker_id = ? AND doc_type = 'photo' "
+                         "ORDER BY uploaded_at DESC, id DESC", (w["id"],)):
+        p = Path(current_app.config["DOCS_DIR"]) / str(w["id"]) / (d["filename"] or "")
+        if d["filename"] and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and p.exists():
+            photo = str(p)
+            break
+    return dict(name=w["name"], code=worker_code(w), designation=w.get("designation"),
+                department=w.get("department"), client=w.get("client_name"), doj=w.get("doj"),
+                blood_group=w.get("blood_group"), emergency=w.get("emergency_contact"), mobile=w.get("mobile"),
+                uan=w.get("uan"), esic_ip=w.get("esic_ip"), photo=photo,
+                issued=dt.date.today().strftime("%d-%m-%Y"))
+
+
+def _send_cards(con, workers, name):
+    from ..db import get_settings
+    from ..output import id_cards_pdf
+    data = id_cards_pdf([_card(con, w) for w in workers], get_settings(con))
+    audit(con, "export", "id_cards", "pdf", {"cards": len(workers)})
+    con.commit()
+    return send_file(io.BytesIO(data), mimetype="application/pdf", download_name=name)
+
+
+@bp.route("/id-cards.pdf")
+def id_cards():
+    """ID cards for the workers in the current list (tab, company and search)."""
+    con = get_db()
+    month, cid = selected()
+    status = request.args.get("status", "working")
+    if status == "exited":
+        status = "working"
+    client_filter = request.args.get("client", str(cid) if cid else "all")
+    rows, _ = list_rows(con, month, status, client_filter, (request.args.get("q") or "").strip())
+    return _send_cards(con, rows, f"ID-cards_{dt.date.today():%Y-%m-%d}.pdf")
+
+
+@bp.route("/<int:wid>/id-card.pdf")
+def id_card(wid):
+    con = get_db()
+    w = get_worker(con, wid)
+    from ..util import worker_code
+    return _send_cards(con, [w], f"ID-card-{worker_code(w)}.pdf")

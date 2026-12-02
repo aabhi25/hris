@@ -491,3 +491,232 @@ def service_certificate_pdf(settings, w, client, rate, total_days, remarks) -> b
              "Total days worked": _fmt(total_days, "days"), "rate": rate}
     return _card(settings, w, client, "Service Certificate", "Form XV (Contract Labour Rules)", extra,
                  remarks=remarks, cert=True)
+
+
+# ---------------------------------------------------------------- PDF: ID cards
+
+CARD_W, CARD_H = 54 * mm, 85.6 * mm          # standard ID-1 card, portrait
+BRAND = colors.HexColor("#4f46e5")
+BRAND_SOFT = colors.HexColor("#eef0ff")
+
+
+def _fit(c, text, font, size, max_w, min_size=4.5):
+    """Shrink the font until the text fits; cut it with an ellipsis as a last resort."""
+    text = str(text or "")
+    while size > min_size and pdfmetrics.stringWidth(text, font, size) > max_w:
+        size -= 0.25
+    while text and pdfmetrics.stringWidth(text, font, size) > max_w:
+        text = text[:-2] + "…"
+    return text, size
+
+
+def _wrap(text, font, size, max_w, max_lines=3):
+    words, lines, cur = str(text or "").split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if pdfmetrics.stringWidth(t, font, size) <= max_w:
+            cur = t
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines[:max_lines]
+
+
+def _photo(path, box_w, box_h):
+    """The worker's photo cropped to fill the box, or None."""
+    if not path:
+        return None
+    try:
+        from PIL import Image, ImageOps
+        from reportlab.lib.utils import ImageReader
+        im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+        target = box_w / box_h
+        w, h = im.size
+        if w / h > target:
+            nw = int(h * target)
+            im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+        else:
+            nh = int(w / target)
+            im = im.crop((0, max(0, (h - nh) // 3), w, max(0, (h - nh) // 3) + nh))
+        im.thumbnail((600, 740))
+        return ImageReader(im)
+    except Exception:
+        return None
+
+
+def _card_front(c, x, y, card, settings):
+    c.saveState()
+    c.translate(x, y)
+    c.setFillColor(colors.white)
+    c.setStrokeColor(GRID)
+    c.setLineWidth(0.4)
+    c.roundRect(0, 0, CARD_W, CARD_H, 3 * mm, stroke=1, fill=1)
+    # header band
+    p = c.beginPath()
+    p.roundRect(0, CARD_H - 17 * mm, CARD_W, 17 * mm, 3 * mm)
+    c.clipPath(p, stroke=0, fill=0)
+    c.setFillColor(BRAND)
+    c.rect(0, CARD_H - 17 * mm, CARD_W, 17 * mm, stroke=0, fill=1)
+    c.restoreState()
+    c.saveState()
+    c.translate(x, y)
+    c.setFillColor(BRAND)
+    c.rect(0, CARD_H - 17 * mm, CARD_W, 4 * mm, stroke=0, fill=1)          # square off the band's lower corners
+    c.setFillColor(colors.white)
+    lines = _wrap((settings.get("company_name") or "").upper(), FONT_B, 6.6, CARD_W - 8 * mm, 2)
+    ty = CARD_H - 6.5 * mm if len(lines) > 1 else CARD_H - 8 * mm
+    for ln in lines:
+        c.setFont(FONT_B, 6.6)
+        c.drawCentredString(CARD_W / 2, ty, ln)
+        ty -= 2.9 * mm
+    c.setFont(FONT, 4.8)
+    c.drawCentredString(CARD_W / 2, CARD_H - 14.8 * mm, "EMPLOYEE IDENTITY CARD")
+    # photo
+    pw, ph = 22 * mm, 27 * mm
+    px, py = (CARD_W - pw) / 2, CARD_H - 17 * mm - 3 * mm - ph
+    img = _photo(card.get("photo"), pw, ph)
+    c.setFillColor(BRAND_SOFT)
+    c.setStrokeColor(colors.HexColor("#c7cbe8"))
+    c.roundRect(px, py, pw, ph, 1.5 * mm, stroke=1, fill=1)
+    if img:
+        c.drawImage(img, px, py, pw, ph)
+        c.roundRect(px, py, pw, ph, 1.5 * mm, stroke=1, fill=0)
+    else:
+        initials = "".join(w[0] for w in (card.get("name") or "?").split()[:2]).upper()
+        c.setFillColor(BRAND)
+        c.setFont(FONT_B, 18)
+        c.drawCentredString(CARD_W / 2, py + ph / 2 - 6, initials)
+        c.setFont(FONT, 4.5)
+        c.drawCentredString(CARD_W / 2, py + 2 * mm, "Paste photo")
+    # name and code
+    c.setFillColor(INK)
+    name, size = _fit(c, (card.get("name") or "").upper(), FONT_B, 8.6, CARD_W - 6 * mm)
+    c.setFont(FONT_B, size)
+    c.drawCentredString(CARD_W / 2, py - 4.6 * mm, name)
+    c.setFillColor(BRAND)
+    c.setFont(FONT_B, 6.4)
+    c.drawCentredString(CARD_W / 2, py - 7.8 * mm, f"Code: {card.get('code') or ''}")
+    # details
+    rows = [("Designation", card.get("designation")), ("Department", card.get("department")),
+            ("Site", card.get("client")), ("Joined", fmt_date(card.get("doj")))]
+    yy = py - 12.6 * mm
+    for label, value in rows:
+        c.setFillColor(colors.HexColor("#6b7280"))
+        c.setFont(FONT, 5.2)
+        c.drawString(4.5 * mm, yy, label)
+        c.setFillColor(INK)
+        v, s = _fit(c, value or "-", FONT_B, 5.6, CARD_W - 22 * mm)
+        c.setFont(FONT_B, s)
+        c.drawString(19.5 * mm, yy, v)
+        yy -= 3.5 * mm
+    # footer
+    c.setFillColor(BRAND_SOFT)
+    c.rect(0, 0, CARD_W, 5 * mm, stroke=0, fill=1)
+    c.setFillColor(BRAND)
+    c.setFont(FONT, 4.6)
+    c.drawCentredString(CARD_W / 2, 1.8 * mm, f"Issued {card.get('issued')}  ·  Not transferable")
+    c.setStrokeColor(GRID)
+    c.roundRect(0, 0, CARD_W, CARD_H, 3 * mm, stroke=1, fill=0)
+    c.restoreState()
+
+
+def _card_back(c, x, y, card, settings):
+    c.saveState()
+    c.translate(x, y)
+    c.setFillColor(colors.white)
+    c.setStrokeColor(GRID)
+    c.setLineWidth(0.4)
+    c.roundRect(0, 0, CARD_W, CARD_H, 3 * mm, stroke=1, fill=1)
+    pad = 4.5 * mm
+    yy = CARD_H - 7 * mm
+    # blood group badge
+    c.setFillColor(colors.HexColor("#fff0f3"))
+    c.roundRect(pad, yy - 6 * mm, CARD_W - 2 * pad, 9 * mm, 2 * mm, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#9f1239"))
+    c.setFont(FONT, 5.2)
+    c.drawString(pad + 2.5 * mm, yy - 1.2 * mm, "BLOOD GROUP")
+    c.setFont(FONT_B, 11)
+    c.drawRightString(CARD_W - pad - 2.5 * mm, yy - 3.4 * mm, card.get("blood_group") or "-")
+    yy -= 12 * mm
+
+    def row(label, value):
+        nonlocal yy
+        c.setFillColor(colors.HexColor("#6b7280"))
+        c.setFont(FONT, 5.2)
+        c.drawString(pad, yy, label)
+        yy -= 2.9 * mm
+        c.setFillColor(INK)
+        for ln in _wrap(value or "-", FONT_B, 6, CARD_W - 2 * pad, 2):
+            c.setFont(FONT_B, 6)
+            c.drawString(pad, yy, ln)
+            yy -= 2.8 * mm
+        yy -= 1.4 * mm
+
+    row("Emergency contact", card.get("emergency"))
+    row("Mobile", card.get("mobile"))
+    row("UAN (PF)", card.get("uan"))
+    row("ESIC IP number", card.get("esic_ip"))
+    # return address
+    c.setStrokeColor(colors.HexColor("#e5e7eb"))
+    c.line(pad, yy + 0.5 * mm, CARD_W - pad, yy + 0.5 * mm)
+    yy -= 3 * mm
+    c.setFillColor(colors.HexColor("#6b7280"))
+    c.setFont(FONT, 5)
+    c.drawString(pad, yy, "If found, please return to:")
+    yy -= 2.8 * mm
+    c.setFillColor(INK)
+    c.setFont(FONT_B, 5.6)
+    c.drawString(pad, yy, _fit(c, settings.get("company_name") or "", FONT_B, 5.6, CARD_W - 2 * pad)[0])
+    yy -= 2.6 * mm
+    for ln in _wrap(settings.get("company_address") or "", FONT, 5, CARD_W - 2 * pad, 3):
+        c.setFont(FONT, 5)
+        c.drawString(pad, yy, ln)
+        yy -= 2.4 * mm
+    phone = (settings.get("mobile") or "").split(",")[0].strip()
+    if phone:
+        c.drawString(pad, yy, f"Phone: {phone}")
+    # signature
+    c.setStrokeColor(INK)
+    c.setLineWidth(0.3)
+    c.line(CARD_W - pad - 22 * mm, 9.5 * mm, CARD_W - pad, 9.5 * mm)
+    c.setFillColor(INK)
+    c.setFont(FONT_B, 5.2)
+    c.drawRightString(CARD_W - pad, 6.8 * mm, settings.get("signatory") or "")
+    c.setFont(FONT, 4.8)
+    c.drawRightString(CARD_W - pad, 4.3 * mm, "Authorised signatory")
+    c.restoreState()
+
+
+def id_cards_pdf(cards: list[dict], settings: dict) -> bytes:
+    """Front and back of each card side by side, three cards per A4 page, with cut lines."""
+    from reportlab.pdfgen import canvas as rl_canvas
+    buf = io.BytesIO()
+    page_w, page_h = A4
+    c = rl_canvas.Canvas(buf, pagesize=A4)
+    c.setTitle("ID cards")
+    c.setAuthor("KJS HRMS")
+    gap_x, gap_y = 6 * mm, 9 * mm
+    x0 = (page_w - (2 * CARD_W + gap_x)) / 2
+    top = page_h - 14 * mm
+    per_page = 3
+    if not cards:
+        c.setFont(FONT, 11)
+        c.drawString(20 * mm, page_h - 30 * mm, "No workers in this selection.")
+    for i, card in enumerate(cards):
+        slot = i % per_page
+        if i and slot == 0:
+            c.showPage()
+        if slot == 0:
+            c.setFont(FONT, 7)
+            c.setFillColor(colors.HexColor("#6b7280"))
+            c.drawString(x0, page_h - 9 * mm, "Cut along the card edges. Front on the left, back on the right: "
+                                              "fold or laminate them back to back.")
+        y = top - (slot + 1) * CARD_H - slot * gap_y
+        _card_front(c, x0, y, card, settings)
+        _card_back(c, x0 + CARD_W + gap_x, y, card, settings)
+    c.showPage()
+    c.save()
+    return buf.getvalue()

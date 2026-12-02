@@ -85,6 +85,9 @@ def migrate(con) -> None:
         version = 3
     if version < 4:
         _migrate_v4(con)
+        version = 4
+    if version < 5:
+        _migrate_v5(con)
 
 
 def _migrate_v2(con) -> None:
@@ -134,6 +137,16 @@ def _migrate_v4(con) -> None:
         if c not in cols:
             con.execute(f"ALTER TABLE workers ADD COLUMN {c} TEXT")
     con.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
+    con.commit()
+
+
+def _migrate_v5(con) -> None:
+    """v5: blood group and emergency contact (ID cards)."""
+    cols = _columns(con, "workers")
+    for c in ("blood_group", "emergency_contact"):
+        if c not in cols:
+            con.execute(f"ALTER TABLE workers ADD COLUMN {c} TEXT")
+    con.execute("UPDATE meta SET value = '5' WHERE key = 'schema_version'")
     con.commit()
 
 

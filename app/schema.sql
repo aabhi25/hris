@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS workers (
     identification_marks TEXT,
     marital_status    TEXT DEFAULT 'U',  -- U unmarried, M married, W widowed, D divorced (EPFO)
     qualification     TEXT,
+    blood_group       TEXT,
+    emergency_contact TEXT,          -- name and phone, printed on the ID card
     email             TEXT,
     epf_registered_on TEXT,          -- date the EPFO registration file was uploaded
     pf_member_id      TEXT,          -- PF account number (Member ID) from EPFO
