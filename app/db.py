@@ -37,6 +37,10 @@ DEFAULT_SETTINGS = {
     "invoice_prefix": "KJS",
     "emp_id_prefix": "KJS",
     "backup_keep": "30",
+    "id_card_badge": "",
+    "id_card_tagline": "",
+    "id_card_label": "CONTRACT EMPLOYEE",
+    "id_card_return_to": "",
 }
 
 DEFAULT_RATES = dict(

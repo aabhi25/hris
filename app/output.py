@@ -23,7 +23,8 @@ from reportlab.lib.fonts import addMapping
 _FONT_DIR = _Path(__file__).with_name("fonts")
 try:
     for _name, _file in (("Poppins", "Poppins-Regular.ttf"), ("Poppins-Medium", "Poppins-Medium.ttf"),
-                         ("Poppins-SemiBold", "Poppins-SemiBold.ttf"), ("Poppins-Bold", "Poppins-Bold.ttf")):
+                         ("Poppins-SemiBold", "Poppins-SemiBold.ttf"), ("Poppins-Bold", "Poppins-Bold.ttf"),
+                         ("Poppins-Light", "Poppins-Light.ttf"), ("Poppins-Italic", "Poppins-Italic.ttf")):
         pdfmetrics.registerFont(TTFont(_name, str(_FONT_DIR / _file)))
     addMapping("Poppins", 0, 0, "Poppins")
     addMapping("Poppins", 1, 0, "Poppins-SemiBold")
@@ -496,8 +497,6 @@ def service_certificate_pdf(settings, w, client, rate, total_days, remarks) -> b
 # ---------------------------------------------------------------- PDF: ID cards
 
 CARD_W, CARD_H = 54 * mm, 85.6 * mm          # standard ID-1 card, portrait
-BRAND = colors.HexColor("#4f46e5")
-BRAND_SOFT = colors.HexColor("#eef0ff")
 
 
 def _fit(c, text, font, size, max_w, min_size=4.5):
@@ -547,176 +546,205 @@ def _photo(path, box_w, box_h):
         return None
 
 
-def _card_front(c, x, y, card, settings):
-    c.saveState()
-    c.translate(x, y)
-    c.setFillColor(colors.white)
-    c.setStrokeColor(GRID)
-    c.setLineWidth(0.4)
-    c.roundRect(0, 0, CARD_W, CARD_H, 3 * mm, stroke=1, fill=1)
-    # header band
+# Colours and positions follow the company's own card design (navy band, orange rules, teal label).
+# Positions are in points measured down from the card's top edge (T) or across from its left edge.
+NAVY = colors.HexColor("#0b2545")
+NAVY_2 = colors.HexColor("#14365f")
+ORANGE = colors.HexColor("#f59e0b")
+TEAL = colors.HexColor("#0f7b85")
+SLATE = colors.HexColor("#5b6577")
+MIST = colors.HexColor("#b8c2d0")
+PAPER = colors.HexColor("#f1f4f8")
+ALERT = colors.HexColor("#c0392b")
+_SUFFIXES = ("PRIVATE LIMITED", "PVT. LTD.", "PVT LTD", "PVT. LTD", "LIMITED", "LTD.", "LLP")
+
+
+def _split_company(name: str):
+    """'KJS Secure Staff Private Limited' -> ('KJS SECURE STAFF', 'PRIVATE LIMITED')."""
+    name = " ".join((name or "").upper().split())
+    for suf in _SUFFIXES:
+        if name.endswith(" " + suf):
+            return name[: -len(suf)].strip(" ,"), suf
+    return name, ""
+
+
+def _one_line(text):
+    return ", ".join(p.strip(" ,") for p in str(text or "").replace("\r", "").split("\n") if p.strip(" ,"))
+
+
+def _shield(c, x, top, w, h, badge):
+    """Shield badge with the company initials and three rising bars."""
+    y1, y0 = CARD_H - top, CARD_H - top - h
     p = c.beginPath()
-    p.roundRect(0, CARD_H - 17 * mm, CARD_W, 17 * mm, 3 * mm)
-    c.clipPath(p, stroke=0, fill=0)
-    c.setFillColor(BRAND)
-    c.rect(0, CARD_H - 17 * mm, CARD_W, 17 * mm, stroke=0, fill=1)
-    c.restoreState()
-    c.saveState()
-    c.translate(x, y)
-    c.setFillColor(BRAND)
-    c.rect(0, CARD_H - 17 * mm, CARD_W, 4 * mm, stroke=0, fill=1)          # square off the band's lower corners
+    p.moveTo(x + w / 2, y1)
+    p.lineTo(x + w, y1 - h * 0.17)
+    p.lineTo(x + w, y0 + h * 0.48)
+    p.curveTo(x + w, y0 + h * 0.2, x + w * 0.72, y0 + h * 0.07, x + w / 2, y0)
+    p.curveTo(x + w * 0.28, y0 + h * 0.07, x, y0 + h * 0.2, x, y0 + h * 0.48)
+    p.lineTo(x, y1 - h * 0.17)
+    p.close()
+    c.setFillColor(NAVY_2)
+    c.setStrokeColor(ORANGE)
+    c.setLineWidth(0.7)
+    c.drawPath(p, stroke=1, fill=1)
     c.setFillColor(colors.white)
-    lines = _wrap((settings.get("company_name") or "").upper(), FONT_B, 6.6, CARD_W - 8 * mm, 2)
-    ty = CARD_H - 6.5 * mm if len(lines) > 1 else CARD_H - 8 * mm
-    for ln in lines:
-        c.setFont(FONT_B, 6.6)
-        c.drawCentredString(CARD_W / 2, ty, ln)
-        ty -= 2.9 * mm
-    c.setFont(FONT, 4.8)
-    c.drawCentredString(CARD_W / 2, CARD_H - 14.8 * mm, "EMPLOYEE IDENTITY CARD")
-    # photo
-    pw, ph = 22 * mm, 27 * mm
-    px, py = (CARD_W - pw) / 2, CARD_H - 17 * mm - 3 * mm - ph
-    img = _photo(card.get("photo"), pw, ph)
-    c.setFillColor(BRAND_SOFT)
-    c.setStrokeColor(colors.HexColor("#c7cbe8"))
-    c.roundRect(px, py, pw, ph, 1.5 * mm, stroke=1, fill=1)
-    if img:
-        c.drawImage(img, px, py, pw, ph)
-        c.roundRect(px, py, pw, ph, 1.5 * mm, stroke=1, fill=0)
-    else:
-        initials = "".join(w[0] for w in (card.get("name") or "?").split()[:2]).upper()
-        c.setFillColor(BRAND)
-        c.setFont(FONT_B, 18)
-        c.drawCentredString(CARD_W / 2, py + ph / 2 - 6, initials)
-        c.setFont(FONT, 4.5)
-        c.drawCentredString(CARD_W / 2, py + 2 * mm, "Paste photo")
-    # name and code
-    c.setFillColor(INK)
-    name, size = _fit(c, (card.get("name") or "").upper(), FONT_B, 8.6, CARD_W - 6 * mm)
-    c.setFont(FONT_B, size)
-    c.drawCentredString(CARD_W / 2, py - 4.6 * mm, name)
-    c.setFillColor(BRAND)
-    c.setFont(FONT_B, 6.4)
-    c.drawCentredString(CARD_W / 2, py - 7.8 * mm, f"Code: {card.get('code') or ''}")
-    # details
-    rows = [("Designation", card.get("designation")), ("Department", card.get("department")),
-            ("Site", card.get("client")), ("Joined", fmt_date(card.get("doj")))]
-    yy = py - 12.6 * mm
-    for label, value in rows:
-        c.setFillColor(colors.HexColor("#6b7280"))
-        c.setFont(FONT, 5.2)
-        c.drawString(4.5 * mm, yy, label)
-        c.setFillColor(INK)
-        v, s = _fit(c, value or "-", FONT_B, 5.6, CARD_W - 22 * mm)
-        c.setFont(FONT_B, s)
-        c.drawString(19.5 * mm, yy, v)
-        yy -= 3.5 * mm
-    # footer
-    c.setFillColor(BRAND_SOFT)
-    c.rect(0, 0, CARD_W, 5 * mm, stroke=0, fill=1)
-    c.setFillColor(BRAND)
-    c.setFont(FONT, 4.6)
-    c.drawCentredString(CARD_W / 2, 1.8 * mm, f"Issued {card.get('issued')}  ·  Not transferable")
-    c.setStrokeColor(GRID)
-    c.roundRect(0, 0, CARD_W, CARD_H, 3 * mm, stroke=1, fill=0)
-    c.restoreState()
+    text, size = _fit(c, badge, "Poppins-Bold", 4.65, w - 3, 2.5)
+    c.setFont("Poppins-Bold", size)
+    c.drawCentredString(x + w / 2, CARD_H - top - 8.4, text)
+    c.setFillColor(ORANGE)
+    for i, bh in enumerate((2.2, 3.9, 5.7)):
+        c.roundRect(x + 3.9 + i * 3.55, CARD_H - top - 17.0, 2.3, bh, 0.4, stroke=0, fill=1)
 
 
-def _card_back(c, x, y, card, settings):
+def _card_front(c, x, y, card, settings):
+    W = CARD_W
+
+    def T(t):                     # distance from the card's top edge -> canvas y
+        return CARD_H - t
+
+    def centre(text, t, font, size, colour, max_w=W - 12):
+        text, size = _fit(c, text, font, size, max_w, 3)
+        c.setFillColor(colour)
+        c.setFont(font, size)
+        c.drawCentredString(W / 2, T(t), text)
+
     c.saveState()
     c.translate(x, y)
     c.setFillColor(colors.white)
-    c.setStrokeColor(GRID)
+    c.rect(0, 0, W, CARD_H, stroke=0, fill=1)
+
+    # header: navy band, lanyard slot, shield, company name, tagline, orange rule
+    c.setFillColor(NAVY)
+    c.rect(0, T(42.5), W, 42.5, stroke=0, fill=1)
+    c.setFillColor(ORANGE)
+    c.rect(0, T(45.7), W, 3.2, stroke=0, fill=1)
+    c.setStrokeColor(colors.HexColor("#4a6286"))
     c.setLineWidth(0.4)
-    c.roundRect(0, 0, CARD_W, CARD_H, 3 * mm, stroke=1, fill=1)
-    pad = 4.5 * mm
-    yy = CARD_H - 7 * mm
-    # blood group badge
-    c.setFillColor(colors.HexColor("#fff0f3"))
-    c.roundRect(pad, yy - 6 * mm, CARD_W - 2 * pad, 9 * mm, 2 * mm, stroke=0, fill=1)
-    c.setFillColor(colors.HexColor("#9f1239"))
-    c.setFont(FONT, 5.2)
-    c.drawString(pad + 2.5 * mm, yy - 1.2 * mm, "BLOOD GROUP")
-    c.setFont(FONT_B, 11)
-    c.drawRightString(CARD_W - pad - 2.5 * mm, yy - 3.4 * mm, card.get("blood_group") or "-")
-    yy -= 12 * mm
+    c.roundRect(62.4, T(10.2), 28.3, 5.1, 2.55, stroke=1, fill=0)
+    badge = (settings.get("id_card_badge") or settings.get("emp_id_prefix") or "").strip().upper()
+    _shield(c, 20.0, 17.1, 16.7, 21.1, badge)
+    line1, line2 = _split_company(settings.get("company_name"))
+    text, size = _fit(c, line1, "Poppins-Bold", 6.2, W - 52, 3.5)
+    c.setFillColor(colors.white)
+    c.setFont("Poppins-Bold", size)
+    c.drawString(46.8, T(24.4 if line2 else 26.5), text)
+    if line2:
+        t = c.beginText(46.8, T(30.6))
+        t.setFont("Poppins-Medium", 3.9)
+        t.setFillColor(ORANGE)
+        t.setCharSpace(1.25)
+        t.textOut(line2)
+        t.setCharSpace(0)                     # character spacing stays set in the PDF otherwise
+        c.drawText(t)
+    tagline = settings.get("id_card_tagline") or ""
+    if tagline:
+        text, size = _fit(c, tagline, "Poppins-Italic", 3.8, W - 52, 2.8)
+        c.setFillColor(colors.HexColor("#9fb3cc"))
+        c.setFont("Poppins-Italic", size)
+        c.drawString(46.8, T(36.9), text)
 
-    def row(label, value):
-        nonlocal yy
-        c.setFillColor(colors.HexColor("#6b7280"))
-        c.setFont(FONT, 5.2)
-        c.drawString(pad, yy, label)
-        yy -= 2.9 * mm
-        c.setFillColor(INK)
-        for ln in _wrap(value or "-", FONT_B, 6, CARD_W - 2 * pad, 2):
-            c.setFont(FONT_B, 6)
-            c.drawString(pad, yy, ln)
-            yy -= 2.8 * mm
-        yy -= 1.4 * mm
+    # label pill, company the worker is placed with, work site
+    c.setFillColor(TEAL)
+    c.roundRect(31.2, T(60.7), 90.7, 11.3, 5.65, stroke=0, fill=1)
+    label = (settings.get("id_card_label") or "CONTRACT EMPLOYEE").upper()
+    centre(label.replace(" ", "  ", 1), 56.4, "Poppins-Bold", 5.6, colors.white, 84)
+    if card.get("client"):
+        centre(card["client"].upper(), 71.0, "Poppins-Bold", 5.0, NAVY)
+    if card.get("site"):
+        centre(f"Work Site: {card['site']}", 77.2, "Poppins-Medium", 4.4, SLATE)
 
-    row("Emergency contact", card.get("emergency"))
-    row("Mobile", card.get("mobile"))
-    row("UAN (PF)", card.get("uan"))
-    row("ESIC IP number", card.get("esic_ip"))
-    # return address
-    c.setStrokeColor(colors.HexColor("#e5e7eb"))
-    c.line(pad, yy + 0.5 * mm, CARD_W - pad, yy + 0.5 * mm)
-    yy -= 3 * mm
-    c.setFillColor(colors.HexColor("#6b7280"))
-    c.setFont(FONT, 5)
-    c.drawString(pad, yy, "If found, please return to:")
-    yy -= 2.8 * mm
-    c.setFillColor(INK)
-    c.setFont(FONT_B, 5.6)
-    c.drawString(pad, yy, _fit(c, settings.get("company_name") or "", FONT_B, 5.6, CARD_W - 2 * pad)[0])
-    yy -= 2.6 * mm
-    for ln in _wrap(settings.get("company_address") or "", FONT, 5, CARD_W - 2 * pad, 3):
-        c.setFont(FONT, 5)
-        c.drawString(pad, yy, ln)
-        yy -= 2.4 * mm
-    phone = (settings.get("mobile") or "").split(",")[0].strip()
-    if phone:
-        c.drawString(pad, yy, f"Phone: {phone}")
-    # signature
-    c.setStrokeColor(INK)
-    c.setLineWidth(0.3)
-    c.line(CARD_W - pad - 22 * mm, 9.5 * mm, CARD_W - pad, 9.5 * mm)
-    c.setFillColor(INK)
-    c.setFont(FONT_B, 5.2)
-    c.drawRightString(CARD_W - pad, 6.8 * mm, settings.get("signatory") or "")
-    c.setFont(FONT, 4.8)
-    c.drawRightString(CARD_W - pad, 4.3 * mm, "Authorised signatory")
+    # photo
+    px, pw, ph = 53.9, 45.3, 56.7
+    py = T(81.1 + ph)
+    img = _photo(card.get("photo"), pw, ph)
+    c.setFillColor(PAPER)
+    c.setStrokeColor(NAVY)
+    c.setLineWidth(0.9)
+    if img:
+        c.saveState()
+        clip = c.beginPath()
+        clip.roundRect(px, py, pw, ph, 3.4)
+        c.clipPath(clip, stroke=0, fill=0)
+        c.drawImage(img, px, py, pw, ph)
+        c.restoreState()
+        c.roundRect(px, py, pw, ph, 3.4, stroke=1, fill=0)
+    else:
+        c.roundRect(px, py, pw, ph, 3.4, stroke=1, fill=1)
+        centre("PASTE", 106.6, "Poppins-Medium", 4.6, MIST)
+        centre("PHOTO", 114.0, "Poppins-Medium", 4.6, MIST)
+        centre("(passport size)", 120.8, "Poppins-Light", 3.4, MIST)
+
+    # name
+    centre((card.get("name") or "").upper(), 150.2, "Poppins-Bold", 8.5, NAVY, W - 14)
+    c.setStrokeColor(ORANGE)
+    c.setLineWidth(0.7)
+    c.line(px, T(154.5), px + pw, T(154.5))
+    centre("NAME OF EMPLOYEE", 161.3, "Poppins-Medium", 3.6, SLATE)
+
+    # details: label, value on a ruled line (left blank to fill in by hand when not known)
+    rows = [("ID NO.", card.get("code"), 141.7, False),
+            ("DESIGNATION", (card.get("designation") or "").upper(), 141.7, False),
+            ("DEPARTMENT", card.get("department"), 141.7, False),
+            ("BLOOD GP.", card.get("blood_group"), 88.0, False),
+            ("EMERGENCY NO.", card.get("emergency"), 141.7, True)]
+    t = 172.2
+    for label, value, rule_end, alert in rows:
+        c.setFillColor(ALERT if alert else SLATE)
+        c.setFont("Poppins-Bold" if alert else "Poppins-Medium", 4.6)
+        c.drawString(14.2, T(t), label)
+        c.setStrokeColor(MIST)
+        c.setLineWidth(0.35)
+        c.line(53.9, T(t + 1.6), rule_end, T(t + 1.6))
+        if value:
+            text, size = _fit(c, value, "Poppins-Bold", 6.3, W - 56.1 - 8, 3.5)
+            c.setFillColor(NAVY)
+            c.setFont("Poppins-Bold", size)
+            c.drawString(56.1, T(t + 0.2), text)
+        t += 10.77
+
+    # footer: where to return a lost card
+    c.setFillColor(ORANGE)
+    c.rect(0, T(225.1), W, 1.7, stroke=0, fill=1)
+    c.setFillColor(NAVY)
+    c.rect(0, 0, W, CARD_H - 225.1, stroke=0, fill=1)
+    address = _one_line(settings.get("id_card_return_to") or settings.get("company_address"))
+    email = (settings.get("email") or "").split(",")[0].strip()
+    if address:
+        centre(f"If found, please return to: {address}", 232.2 if email else 235.0, "Poppins-Medium", 3.6,
+               colors.white, W - 8)
+    if email:
+        centre(email, 238.5 if address else 235.0, "Poppins-Medium", 3.5, ORANGE, W - 8)
+
+    # cut line
+    c.setStrokeColor(colors.HexColor("#999999"))
+    c.setLineWidth(0.2)
+    c.setDash(1.5, 1.5)
+    c.rect(0, 0, W, CARD_H, stroke=1, fill=0)
     c.restoreState()
 
 
 def id_cards_pdf(cards: list[dict], settings: dict) -> bytes:
-    """Front and back of each card side by side, three cards per A4 page, with cut lines."""
+    """Nine cards per A4 page (3 x 3), each inside a dashed cut line."""
     from reportlab.pdfgen import canvas as rl_canvas
     buf = io.BytesIO()
     page_w, page_h = A4
     c = rl_canvas.Canvas(buf, pagesize=A4)
     c.setTitle("ID cards")
-    c.setAuthor("KJS HRMS")
-    gap_x, gap_y = 6 * mm, 9 * mm
-    x0 = (page_w - (2 * CARD_W + gap_x)) / 2
-    top = page_h - 14 * mm
-    per_page = 3
+    c.setAuthor(settings.get("company_name") or "KJS HRMS")
+    gap = 4 * mm
+    cols, rows = 3, 3
+    x0 = (page_w - (cols * CARD_W + (cols - 1) * gap)) / 2
+    top = (page_h + (rows * CARD_H + (rows - 1) * gap)) / 2
     if not cards:
         c.setFont(FONT, 11)
         c.drawString(20 * mm, page_h - 30 * mm, "No workers in this selection.")
+    per_page = cols * rows
     for i, card in enumerate(cards):
         slot = i % per_page
         if i and slot == 0:
             c.showPage()
-        if slot == 0:
-            c.setFont(FONT, 7)
-            c.setFillColor(colors.HexColor("#6b7280"))
-            c.drawString(x0, page_h - 9 * mm, "Cut along the card edges. Front on the left, back on the right: "
-                                              "fold or laminate them back to back.")
-        y = top - (slot + 1) * CARD_H - slot * gap_y
-        _card_front(c, x0, y, card, settings)
-        _card_back(c, x0 + CARD_W + gap_x, y, card, settings)
+        r, k = divmod(slot, cols)
+        _card_front(c, x0 + k * (CARD_W + gap), top - (r + 1) * CARD_H - r * gap, card, settings)
     c.showPage()
     c.save()
     return buf.getvalue()

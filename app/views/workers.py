@@ -504,8 +504,13 @@ def _card(con, w) -> dict:
         if d["filename"] and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and p.exists():
             photo = str(p)
             break
-    return dict(name=w["name"], code=worker_code(w), designation=w.get("designation"),
-                department=w.get("department"), client=w.get("client_name"), doj=w.get("doj"),
+    from ..util import worker_name
+    cl = con.execute("SELECT name, location, report_company_name FROM clients WHERE id = ?",
+                     (w.get("client_id"),)).fetchone() if w.get("client_id") else None
+    return dict(name=worker_name(w), code=worker_code(w), designation=w.get("designation"),
+                department=w.get("department"), doj=w.get("doj"),
+                client=(cl["report_company_name"] or cl["name"]) if cl else w.get("client_name"),
+                site=cl["location"] if cl else None,
                 blood_group=w.get("blood_group"), emergency=w.get("emergency_contact"), mobile=w.get("mobile"),
                 uan=w.get("uan"), esic_ip=w.get("esic_ip"), photo=photo,
                 issued=dt.date.today().strftime("%d-%m-%Y"))

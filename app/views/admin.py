@@ -32,6 +32,10 @@ SETTING_GROUPS = [
     ("Invoice and bank", [("invoice_prefix", "Invoice number prefix"), ("sac_code", "SAC code"),
                           ("bank_name", "Bank name"), ("bank_branch", "Branch"), ("bank_account", "Account number"),
                           ("bank_ifsc", "IFSC")]),
+    ("ID card", [("id_card_badge", "Badge text in the shield (blank = employee ID prefix)"),
+                 ("id_card_tagline", "Tagline under the company name"),
+                 ("id_card_label", "Label (e.g. CONTRACT EMPLOYEE)"),
+                 ("id_card_return_to", "\"If found, return to\" address (blank = registered office)")]),
 ]
 
 RATE_FIELDS = [
