@@ -14,7 +14,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from . import db as dbm
 from . import security
 
-__version__ = "1.6.1"
+__version__ = "1.6.2"
 
 
 def _env_flag(name: str, default: bool = False) -> bool:

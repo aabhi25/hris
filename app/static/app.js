@@ -211,5 +211,41 @@
     if (none) none.addEventListener("click", function () { boxes.forEach(function (b) { b.checked = false; }); save(); });
     f.addEventListener("submit", function () { setTimeout(function () { var d = f.closest("dialog"); if (d) d.close(); }, 50); });
   });
+
+  // Pick rows: <input type="checkbox" data-check-all="wid"> ticks every shown box named "wid" in its form;
+  // <span data-count="wid"> shows how many are ticked. Rows hidden by the search box are left out when sending.
+  document.querySelectorAll("input[data-check-all]").forEach(function (all) {
+    var name = all.getAttribute("data-check-all"), form = all.form;
+    if (!form) return;
+    function shown() {
+      return Array.prototype.filter.call(form.querySelectorAll('input[name="' + name + '"]'), function (c) {
+        var tr = c.closest("tr");
+        return !tr || tr.style.display !== "none";
+      });
+    }
+    function count() {
+      var boxes = shown(), n = boxes.filter(function (c) { return c.checked; }).length;
+      form.querySelectorAll('[data-count="' + name + '"]').forEach(function (s) { s.textContent = n; });
+      form.querySelectorAll("button:not([type=button])").forEach(function (b) { b.disabled = n === 0; });
+      all.checked = n > 0 && n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+    }
+    all.addEventListener("change", function () {
+      shown().forEach(function (c) { c.checked = all.checked; });
+      count();
+    });
+    form.addEventListener("change", function (e) { if (e.target !== all) count(); });
+    document.querySelectorAll("input[data-filter]").forEach(function (inp) {
+      inp.addEventListener("input", function () { setTimeout(count, 0); });
+    });
+    form.addEventListener("submit", function () {
+      var hidden = Array.prototype.filter.call(form.querySelectorAll('input[name="' + name + '"]'), function (c) {
+        return shown().indexOf(c) < 0;
+      });
+      hidden.forEach(function (c) { c.disabled = true; });
+      setTimeout(function () { hidden.forEach(function (c) { c.disabled = false; }); }, 100);
+    });
+    count();
+  });
 })();
 

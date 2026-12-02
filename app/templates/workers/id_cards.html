@@ -1,0 +1,57 @@
+{% extends 'base.html' %}{% block title %}ID cards{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('workers.index') }}">{{ icon('arrow-left', 14) }} Workers</a></div>
+<div class="page-head">
+  <div><h1>ID cards</h1>
+    <div class="sub">Tick the workers whose cards you want, then download. Nine cards print on each A4 sheet.</div></div>
+</div>
+
+<form class="filters" method="get" id="idfilters">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name, ID, code, UAN, mobile" data-filter="#idt">
+  <select name="client" onchange="this.form.submit()">
+    <option value="all">All companies</option>
+    {% for c in all_clients %}<option value="{{ c.id }}" {{ 'selected' if c.id|string == client_filter }}>{{ c.name }}</option>{% endfor %}
+  </select>
+  <div class="seg">
+    <a href="{{ url_for('workers.id_cards_page', client=client_filter, q=q) }}" class="{{ 'on' if not joined }}">All working</a>
+    <a href="{{ url_for('workers.id_cards_page', client=client_filter, q=q, joined=joined or this_month) }}" class="{{ 'on' if joined }}">Newly joined</a>
+  </div>
+  {% if joined %}<label class="muted small" style="display:flex;align-items:center;gap:8px">Joined in
+    <input type="month" name="joined" value="{{ joined }}" onchange="this.form.submit()" style="width:auto"></label>{% endif %}
+</form>
+
+<form method="get" action="{{ url_for('workers.id_cards') }}" target="_blank" id="idform">
+  <input type="hidden" name="picked" value="1">
+  <div class="card flush">
+    <div class="card-head">
+      <h2>{% if joined %}Joined in {{ (joined ~ '-01')|monthlong }}{% else %}Working workers{% endif %}</h2>
+      <span class="badge grey">{{ rows|length }} shown</span>
+      <div class="actions">
+        <button class="btn primary" {{ 'disabled' if not rows }}>{{ icon('download', 16) }} <span>Download ID cards (<span data-count="wid">{{ rows|length }}</span>)</span></button>
+      </div>
+    </div>
+    <div class="table-wrap tall"><table class="data" id="idt">
+      <thead><tr>
+        <th style="width:44px"><input type="checkbox" checked data-check-all="wid" aria-label="Tick all"></th>
+        <th>Code</th><th>Name</th><th>Company</th><th>Department</th><th>Designation</th><th>Joined</th>
+        <th>Photo</th><th>Blood group</th><th></th></tr></thead>
+      <tbody>
+      {% for w in rows %}
+      <tr>
+        <td><input type="checkbox" name="wid" value="{{ w.id }}" checked aria-label="Include {{ w|wname }}"></td>
+        <td class="code">{{ w|wcode }}</td>
+        <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}" title="{{ w.name }}"><b>{{ w|wname }}</b></a></td>
+        <td>{{ w.client_name or '' }}</td><td>{{ w.department or '' }}</td><td>{{ w.designation or '' }}</td>
+        <td class="nowrap">{{ w.doj|date }}</td>
+        <td>{% if w.id in photos %}<span class="badge ok">{{ icon('check', 12) }} Yes</span>{% else %}<span class="badge grey" title="The card will have a box to paste a photo">Paste</span>{% endif %}</td>
+        <td>{{ w.blood_group or '' }}</td>
+        <td class="nowrap"><a class="btn sm ghost" href="{{ url_for('workers.id_card', wid=w.id) }}" target="_blank" title="Download this worker's card only">{{ icon('download', 14) }} Card</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="10"><div class="empty">{{ icon('users', 28) }}<div>{% if joined %}No working worker joined in {{ (joined ~ '-01')|monthlong }}.{% else %}No workers here.{% endif %}</div></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+</form>
+{% endblock %}

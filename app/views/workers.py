@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import re
 import secrets
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from werkzeug.utils import secure_filename
 from ..db import get_db, audit, diff, next_emp_id
 from ..payroll import worker_history, worker_month_locked
 from ..services import current_rate, advance_balance
-from ..util import iso, month_start, parse_date
+from ..util import iso, month_start, parse_date, worker_code
 from ..validation import worker_problems
 from . import require, selected, form_value, form_float
 
@@ -525,16 +526,54 @@ def _send_cards(con, workers, name):
     return send_file(io.BytesIO(data), mimetype="application/pdf", download_name=name)
 
 
+def _id_card_rows(con):
+    """Working workers for the ID card page: company, joining month (YYYY-MM) and search from the query string."""
+    month, cid = selected()
+    client_filter = request.args.get("client", str(cid) if cid else "all")
+    if client_filter != "all" and not client_filter.isdigit():
+        client_filter = "all"
+    joined = (request.args.get("joined") or "").strip()[:7]
+    if not re.fullmatch(r"\d{4}-\d{2}", joined):
+        joined = ""
+    q = (request.args.get("q") or "").strip()
+    rows, _ = list_rows(con, month, "working", client_filter, q)
+    if joined:
+        rows = [w for w in rows if (w.get("doj") or "")[:7] == joined]
+    return rows, client_filter, joined, q
+
+
+@bp.route("/id-cards")
+def id_cards_page():
+    """Pick whose ID cards to print: everyone, workers who joined in a month, or ticked workers."""
+    con = get_db()
+    rows, client_filter, joined, q = _id_card_rows(con)
+    ids = [w["id"] for w in rows]
+    photos = set()
+    if ids:
+        marks = ",".join("?" * len(ids))
+        photos = {r["worker_id"] for r in con.execute(
+            f"SELECT DISTINCT worker_id FROM worker_documents WHERE doc_type = 'photo' AND worker_id IN ({marks})", ids)}
+    month, _ = selected()
+    return render_template("workers/id_cards.html", rows=rows, client_filter=client_filter, joined=joined, q=q,
+                           photos=photos, this_month=month[:7])
+
+
 @bp.route("/id-cards.pdf")
 def id_cards():
-    """ID cards for the workers in the current list (tab, company and search)."""
+    """ID cards for the ticked workers (wid=...), else for everyone matching the filters."""
     con = get_db()
-    month, cid = selected()
-    status = request.args.get("status", "working")
-    if status == "exited":
-        status = "working"
-    client_filter = request.args.get("client", str(cid) if cid else "all")
-    rows, _ = list_rows(con, month, status, client_filter, (request.args.get("q") or "").strip())
+    picked = {int(v) for v in request.args.getlist("wid") if v.isdigit()}
+    if picked:
+        marks = ",".join("?" * len(picked))
+        rows = [dict(r) for r in con.execute(
+            f"SELECT w.*, c.name client_name FROM workers w LEFT JOIN clients c ON c.id = w.client_id "
+            f"WHERE w.id IN ({marks}) ORDER BY COALESCE(w.register_sr, 99999), w.name", sorted(picked))]
+    elif request.args.get("picked"):
+        rows = []                      # the form was sent with nothing ticked
+    else:
+        rows, _, _, _ = _id_card_rows(con)
+    if len(rows) == 1:
+        return _send_cards(con, rows, f"ID-card-{worker_code(rows[0])}.pdf")
     return _send_cards(con, rows, f"ID-cards_{dt.date.today():%Y-%m-%d}.pdf")
 
 

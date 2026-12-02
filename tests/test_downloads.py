@@ -76,3 +76,37 @@ def test_id_cards(client):
     many = client.get("/workers/id-cards.pdf?status=working&client=1")
     assert many.data[:4] == b"%PDF" and many.data.count(b"/Type /Page\n") + many.data.count(b"/Type /Page\r") >= 0
     assert b"ID card" in client.get(f"/workers/{wid}").data
+
+
+
+def _cards_in_last_download(client) -> int:
+    import json
+    con = connect(client.application.config["DATABASE"])
+    row = con.execute("SELECT details FROM audit_log WHERE entity = 'export' AND entity_id = 'id_cards' "
+                      "ORDER BY id DESC LIMIT 1").fetchone()
+    return json.loads(row[0])["cards"]
+
+
+def test_id_card_picker(client):
+    con = connect(client.application.config["DATABASE"])
+    rows = con.execute("SELECT id, doj FROM workers WHERE dol IS NULL OR dol = '' ORDER BY id").fetchall()
+    page = client.get("/workers/id-cards?client=all").data.decode()
+    assert page.count('name="wid"') == len(rows) and 'data-check-all="wid"' in page
+
+    # only the ticked workers are printed
+    a, b = rows[0][0], rows[1][0]
+    pdf = client.get(f"/workers/id-cards.pdf?picked=1&wid={a}&wid={b}").data
+    assert pdf[:4] == b"%PDF" and _cards_in_last_download(client) == 2
+    one = client.get(f"/workers/id-cards.pdf?picked=1&wid={a}")
+    assert "ID-card-" in one.headers["Content-Disposition"] and _cards_in_last_download(client) == 1
+    client.get("/workers/id-cards.pdf?picked=1")
+    assert _cards_in_last_download(client) == 0
+
+    # newly joined: only workers whose date of joining is in that month
+    month = max(r[1] for r in rows if r[1])[:7]
+    joined = [r for r in rows if (r[1] or "")[:7] == month]
+    page = client.get(f"/workers/id-cards?client=all&joined={month}").data.decode()
+    assert page.count('name="wid"') == len(joined) and "Joined in" in page
+    client.get(f"/workers/id-cards.pdf?client=all&joined={month}")
+    assert _cards_in_last_download(client) == len(joined) > 0
+    assert client.get("/workers/id-cards?joined=junk").status_code == 200
