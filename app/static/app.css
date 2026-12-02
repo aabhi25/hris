@@ -465,3 +465,14 @@ dialog .card-head { padding: 18px 22px; }
 .heads-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; }
 .heads-grid .check { min-height: 32px; font-weight: 400; font-size: 13px; }
 @media (max-width: 640px) { .heads-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ID cards page: photo thumbnail, inline fields that save as they change */
+.photo-cell { display: flex; align-items: center; gap: 10px; min-width: 150px; }
+.idthumb { width: 40px; height: 50px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #f1f4f8; }
+.upload-photo { cursor: pointer; white-space: nowrap; }
+.upload-photo.disabled { opacity: .5; pointer-events: none; }
+select.mini, input.mini { height: 34px; padding: 0 10px; font-size: 13px; border-radius: 8px; min-width: 0; }
+select.mini { width: 112px; }
+input.mini { width: 150px; }
+.saved { box-shadow: 0 0 0 2px var(--ok) !important; transition: box-shadow .3s; }
+.save-err { box-shadow: 0 0 0 2px var(--err) !important; }

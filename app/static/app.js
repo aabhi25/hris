@@ -247,5 +247,69 @@
     });
     count();
   });
+  // Save one field of a worker as soon as it changes: <select|input data-save="/url" data-field="name">.
+  // Photo upload straight from a list: <input type="file" data-photo-upload="/url"> inside a [data-photo-cell].
+  function post(url, body) {
+    return fetch(url, { method: "POST", body: body, credentials: "same-origin",
+                        headers: { "X-Requested-With": "fetch", "X-CSRF-Token": meta ? meta.content : "" } })
+      .then(function (r) {
+        return r.json().catch(function () { return { ok: false, error: "Could not save (" + r.status + ")." }; });
+      })
+      .catch(function () { return { ok: false, error: "Could not reach the server. Try again." }; });
+  }
+  function mark(el, ok, msg) {
+    el.classList.remove("saved", "save-err");
+    void el.offsetWidth;
+    el.classList.add(ok ? "saved" : "save-err");
+    el.title = msg || "";
+    if (ok) setTimeout(function () { el.classList.remove("saved"); }, 1600);
+  }
+  document.querySelectorAll("[data-save]").forEach(function (el) {
+    var last = el.value;
+    function save() {
+      if (el.value === last || el.disabled) return;          // unchanged, or already saving
+      var fd = new FormData();
+      fd.append(el.getAttribute("data-field"), el.value);
+      el.disabled = true;
+      post(el.getAttribute("data-save"), fd).then(function (res) {
+        el.disabled = false;
+        if (res.ok) {
+          var v = res[el.getAttribute("data-field")];
+          if (typeof v === "string") el.value = v;
+          last = el.value;
+          mark(el, true, "Saved");
+        } else {
+          mark(el, false, res.error);
+          if (window.alert) alert(res.error);
+          el.focus();
+        }
+      });
+    }
+    el.addEventListener("change", save);
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); save(); }     // never submit the surrounding form
+    });
+  });
+  document.querySelectorAll("input[data-photo-upload]").forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      if (!inp.files.length) return;
+      var cell = inp.closest("[data-photo-cell]"), label = inp.closest("label");
+      var fd = new FormData();
+      fd.append("file", inp.files[0]);
+      label.classList.add("disabled");
+      post(inp.getAttribute("data-photo-upload"), fd).then(function (res) {
+        label.classList.remove("disabled");
+        inp.value = "";
+        if (!res.ok) { alert(res.error); return; }
+        var img = cell.querySelector("img.idthumb");
+        if (!img) { img = document.createElement("img"); img.className = "idthumb"; img.alt = "Photo"; cell.insertBefore(img, cell.firstChild); }
+        img.src = res.thumb;
+        label.classList.add("ghost");
+        label.title = "Replace the photo";
+        label.childNodes.forEach(function (n) { if (n !== inp) label.removeChild(n); });
+        label.insertBefore(document.createTextNode("Change"), inp);
+        mark(img, true, "Photo saved");
+      });
+    });
+  });
 })();
-

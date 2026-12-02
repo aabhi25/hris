@@ -3,7 +3,8 @@
 <div class="crumb"><a href="{{ url_for('workers.index') }}">{{ icon('arrow-left', 14) }} Workers</a></div>
 <div class="page-head">
   <div><h1>ID cards</h1>
-    <div class="sub">Tick the workers whose cards you want, then download. Nine cards print on each A4 sheet.</div></div>
+    <div class="sub">Tick the workers whose cards you want, then download. Nine cards print on each A4 sheet.
+      {% if can('operator') %}Photo, blood group and emergency number are saved to the worker as soon as you add them.{% endif %}</div></div>
 </div>
 
 <form class="filters" method="get" id="idfilters">
@@ -34,7 +35,7 @@
       <thead><tr>
         <th style="width:44px"><input type="checkbox" checked data-check-all="wid" aria-label="Tick all"></th>
         <th>Code</th><th>Name</th><th>Company</th><th>Department</th><th>Designation</th><th>Joined</th>
-        <th>Photo</th><th>Blood group</th><th></th></tr></thead>
+        <th>Photo</th><th>Blood group</th><th>Emergency no.</th><th></th></tr></thead>
       <tbody>
       {% for w in rows %}
       <tr>
@@ -43,12 +44,29 @@
         <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}" title="{{ w.name }}"><b>{{ w|wname }}</b></a></td>
         <td>{{ w.client_name or '' }}</td><td>{{ w.department or '' }}</td><td>{{ w.designation or '' }}</td>
         <td class="nowrap">{{ w.doj|date }}</td>
-        <td>{% if w.id in photos %}<span class="badge ok">{{ icon('check', 12) }} Yes</span>{% else %}<span class="badge grey" title="The card will have a box to paste a photo">Paste</span>{% endif %}</td>
-        <td>{{ w.blood_group or '' }}</td>
+        <td><div class="photo-cell" data-photo-cell>
+          {% if w.id in photos %}<img class="idthumb" src="{{ url_for('workers.photo_thumb', wid=w.id, v=photos[w.id]) }}" alt="Photo of {{ w|wname }}" loading="lazy">{% endif %}
+          {% if can('operator') %}
+          <label class="btn sm {{ 'ghost' if w.id in photos }} upload-photo" title="{{ 'Replace the photo' if w.id in photos else 'Upload a passport-size photo' }}">
+            {% if w.id not in photos %}{{ icon('upload', 14) }} Upload photo{% else %}Change{% endif %}
+            <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden
+                   data-photo-upload="{{ url_for('workers.upload_photo', wid=w.id) }}">
+          </label>
+          {% elif w.id not in photos %}<span class="muted small" title="The card will have a blank box to paste a photo">Blank</span>{% endif %}
+        </div></td>
+        <td>{% if can('operator') %}
+          <select class="mini" data-save="{{ url_for('workers.card_details', wid=w.id) }}" data-field="blood_group" aria-label="Blood group of {{ w|wname }}">
+            <option value="">Not known</option>
+            {% for b in blood_groups %}<option {{ 'selected' if w.blood_group == b }}>{{ b }}</option>{% endfor %}
+          </select>{% else %}{{ w.blood_group or '' }}{% endif %}</td>
+        <td>{% if can('operator') %}
+          <input class="mini" type="tel" inputmode="tel" maxlength="60" value="{{ w.emergency_contact or '' }}" placeholder="Blank"
+                 data-save="{{ url_for('workers.card_details', wid=w.id) }}" data-field="emergency_contact" aria-label="Emergency contact number of {{ w|wname }}">
+          {% else %}{{ w.emergency_contact or '' }}{% endif %}</td>
         <td class="nowrap"><a class="btn sm ghost" href="{{ url_for('workers.id_card', wid=w.id) }}" target="_blank" title="Download this worker's card only">{{ icon('download', 14) }} Card</a></td>
       </tr>
       {% else %}
-      <tr><td colspan="10"><div class="empty">{{ icon('users', 28) }}<div>{% if joined %}No working worker joined in {{ (joined ~ '-01')|monthlong }}.{% else %}No workers here.{% endif %}</div></div></td></tr>
+      <tr><td colspan="11"><div class="empty">{{ icon('users', 28) }}<div>{% if joined %}No working worker joined in {{ (joined ~ '-01')|monthlong }}.{% else %}No workers here.{% endif %}</div></div></td></tr>
       {% endfor %}
       </tbody>
     </table></div>

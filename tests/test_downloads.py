@@ -110,3 +110,51 @@ def test_id_card_picker(client):
     client.get(f"/workers/id-cards.pdf?client=all&joined={month}")
     assert _cards_in_last_download(client) == len(joined) > 0
     assert client.get("/workers/id-cards?joined=junk").status_code == 200
+
+
+def test_id_card_page_saves_photo_blood_group_and_emergency(client):
+    import json
+    from PIL import Image
+    con = connect(client.application.config["DATABASE"])
+    wid = con.execute("SELECT id FROM workers WHERE (dol IS NULL OR dol = '') AND id NOT IN "
+                      "(SELECT worker_id FROM worker_documents WHERE doc_type = 'photo') ORDER BY id LIMIT 1").fetchone()[0]
+    ajax = {"X-Requested-With": "fetch"}
+    page = client.get("/workers/id-cards?client=all").data.decode()
+    assert f'data-photo-upload="/workers/{wid}/photo"' in page and 'data-field="blood_group"' in page
+    assert 'data-field="emergency_contact"' in page
+
+    # photo: rejected if not a picture, saved to the worker's documents if it is
+    bad = client.post(f"/workers/{wid}/photo", data={"file": (io.BytesIO(b"not an image"), "x.jpg")},
+                      headers=ajax, content_type="multipart/form-data")
+    assert bad.status_code == 400 and not bad.get_json()["ok"]
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 800), (200, 120, 90)).save(buf, "JPEG")
+    buf.seek(0)
+    ok = client.post(f"/workers/{wid}/photo", data={"file": (buf, "me.jpg")}, headers=ajax,
+                     content_type="multipart/form-data").get_json()
+    assert ok["ok"] and ok["thumb"].startswith(f"/workers/{wid}/photo.jpg")
+    assert con.execute("SELECT COUNT(*) FROM worker_documents WHERE worker_id = ? AND doc_type = 'photo'",
+                       (wid,)).fetchone()[0] == 1
+    thumb = client.get(ok["thumb"])
+    assert thumb.mimetype == "image/jpeg" and max(Image.open(io.BytesIO(thumb.data)).size) <= 200
+    assert f'/workers/{wid}/photo.jpg' in client.get("/workers/id-cards?client=all").data.decode()
+    assert b"/Image" in client.get(f"/workers/{wid}/id-card.pdf").data
+
+    # blood group and emergency number
+    r = client.post(f"/workers/{wid}/card-details", data={"blood_group": "b+"}, headers=ajax).get_json()
+    assert r["ok"] and r["blood_group"] == "B+"
+    assert client.post(f"/workers/{wid}/card-details", data={"blood_group": "Z"}, headers=ajax).status_code == 400
+    assert client.post(f"/workers/{wid}/card-details", data={"emergency_contact": "Brother"},
+                       headers=ajax).status_code == 400
+    assert client.post(f"/workers/{wid}/card-details", data={"emergency_contact": "12345"},
+                       headers=ajax).status_code == 400
+    r = client.post(f"/workers/{wid}/card-details", data={"emergency_contact": " 98765  43210 "}, headers=ajax).get_json()
+    assert r["ok"] and r["emergency_contact"] == "98765 43210"
+    row = con.execute("SELECT blood_group, emergency_contact FROM workers WHERE id = ?", (wid,)).fetchone()
+    assert tuple(row) == ("B+", "98765 43210")
+    log = con.execute("SELECT details FROM audit_log WHERE entity = 'worker' AND entity_id = ? AND action = 'update' "
+                      "ORDER BY id DESC LIMIT 1", (str(wid),)).fetchone()[0]
+    assert json.loads(log)["source"] == "ID cards"
+    # blank clears it
+    r = client.post(f"/workers/{wid}/card-details", data={"emergency_contact": ""}, headers=ajax).get_json()
+    assert r["ok"] and r["emergency_contact"] == ""

@@ -29,7 +29,7 @@ SECTIONS = [
         ("email", "Email", "text", False), ("aadhaar", "Aadhaar", "text", True), ("pan", "PAN", "text", False),
         ("qualification", "Qualification", "text", False),
         ("blood_group", "Blood group", "blood", False),
-        ("emergency_contact", "Emergency contact (name and phone)", "text", False),
+        ("emergency_contact", "Emergency contact number", "text", False),
         ("permanent_address", "Permanent address", "textarea", False),
         ("local_address", "Local address", "textarea", False),
         ("identification_marks", "Identification marks", "text", False),
@@ -50,6 +50,8 @@ SECTIONS = [
     ]),
 ]
 FIELDS = [f for _, fs in SECTIONS for f in fs]
+BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+PHOTO_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 DOC_TYPES = [("aadhaar_front", "Aadhaar (front)"), ("aadhaar_back", "Aadhaar (back)"), ("pan", "PAN card"),
              ("marksheet", "Marksheet"), ("photo", "Photo"), ("passbook", "Bank passbook"), ("other", "Other")]
 
@@ -496,16 +498,26 @@ def export(fmt):
 
 # ---------------------------------------------------------------- ID cards
 
+def photo_docs(con, ids) -> dict:
+    """{worker_id: (document id, file path)} of each worker's latest photo that can go on a card."""
+    out = {}
+    ids = list(ids)
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        marks = ",".join("?" * len(part))
+        for d in con.execute(f"SELECT id, worker_id, filename FROM worker_documents WHERE doc_type = 'photo' "
+                             f"AND worker_id IN ({marks}) ORDER BY uploaded_at DESC, id DESC", part):
+            if d["worker_id"] in out or not d["filename"]:
+                continue
+            p = Path(current_app.config["DOCS_DIR"]) / str(d["worker_id"]) / d["filename"]
+            if p.suffix.lower() in PHOTO_EXTS and p.exists():
+                out[d["worker_id"]] = (d["id"], str(p))
+    return out
+
+
 def _card(con, w) -> dict:
-    from ..util import worker_code
-    photo = None
-    for d in con.execute("SELECT filename FROM worker_documents WHERE worker_id = ? AND doc_type = 'photo' "
-                         "ORDER BY uploaded_at DESC, id DESC", (w["id"],)):
-        p = Path(current_app.config["DOCS_DIR"]) / str(w["id"]) / (d["filename"] or "")
-        if d["filename"] and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and p.exists():
-            photo = str(p)
-            break
     from ..util import worker_name
+    photo = photo_docs(con, [w["id"]]).get(w["id"], (None, None))[1]
     cl = con.execute("SELECT name, location, report_company_name FROM clients WHERE id = ?",
                      (w.get("client_id"),)).fetchone() if w.get("client_id") else None
     return dict(name=worker_name(w), code=worker_code(w), designation=w.get("designation"),
@@ -547,15 +559,109 @@ def id_cards_page():
     """Pick whose ID cards to print: everyone, workers who joined in a month, or ticked workers."""
     con = get_db()
     rows, client_filter, joined, q = _id_card_rows(con)
-    ids = [w["id"] for w in rows]
-    photos = set()
-    if ids:
-        marks = ",".join("?" * len(ids))
-        photos = {r["worker_id"] for r in con.execute(
-            f"SELECT DISTINCT worker_id FROM worker_documents WHERE doc_type = 'photo' AND worker_id IN ({marks})", ids)}
+    photos = {wid: did for wid, (did, _) in photo_docs(con, [w["id"] for w in rows]).items()}
     month, _ = selected()
     return render_template("workers/id_cards.html", rows=rows, client_filter=client_filter, joined=joined, q=q,
-                           photos=photos, this_month=month[:7])
+                           photos=photos, this_month=month[:7], blood_groups=BLOOD_GROUPS)
+
+
+@bp.route("/<int:wid>/photo.jpg")
+def photo_thumb(wid):
+    """Small copy of the worker's latest photo, for lists."""
+    con = get_db()
+    found = photo_docs(con, [wid]).get(wid)
+    if not found:
+        abort(404)
+    from PIL import Image, ImageOps
+    try:
+        im = ImageOps.exif_transpose(Image.open(found[1])).convert("RGB")
+    except Exception:
+        abort(404)
+    im.thumbnail((160, 200))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=82)
+    buf.seek(0)
+    resp = send_file(buf, mimetype="image/jpeg")
+    resp.headers["Cache-Control"] = "private, max-age=86400"
+    return resp
+
+
+def _json_or_back(ok: bool, message: str, **data):
+    if request.headers.get("X-Requested-With") == "fetch":
+        from flask import jsonify
+        return jsonify(ok=ok, error=None if ok else message, **data), (200 if ok else 400)
+    flash(message, "ok" if ok else "error")
+    nxt = request.form.get("next") or ""
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("workers.id_cards_page"))
+
+
+@bp.route("/<int:wid>/photo", methods=["POST"])
+@require("operator")
+def upload_photo(wid):
+    """Upload a passport photo: saved with the worker's documents and used on the ID card."""
+    con = get_db()
+    get_worker(con, wid)
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return _json_or_back(False, "Choose a photo to upload.")
+    ext = Path(secure_filename(f.filename)).suffix.lower()
+    if ext not in PHOTO_EXTS:
+        return _json_or_back(False, "Upload the photo as JPG, PNG or WEBP.")
+    data = f.read()
+    try:
+        from PIL import Image
+        Image.open(io.BytesIO(data)).verify()
+    except Exception:
+        return _json_or_back(False, "That file is not a readable picture.")
+    folder = Path(current_app.config["DOCS_DIR"]) / str(wid)
+    folder.mkdir(parents=True, exist_ok=True)
+    stored = f"photo_{secrets.token_hex(4)}{'.jpg' if ext == '.jpeg' else ext}"
+    (folder / stored).write_bytes(data)
+    cur = con.execute("INSERT INTO worker_documents(worker_id, doc_type, filename, original_name) VALUES (?,?,?,?)",
+                      (wid, "photo", stored, f.filename))
+    audit(con, "worker", wid, "document", {"type": "photo", "file": f.filename, "source": "ID cards"})
+    con.commit()
+    return _json_or_back(True, "Photo saved.", thumb=url_for("workers.photo_thumb", wid=wid, v=cur.lastrowid))
+
+
+def clean_emergency(v: str):
+    """(value, error): phone number(s) only, at least 10 digits; blank is allowed."""
+    v = " ".join((v or "").split())[:60]
+    if not v:
+        return None, None
+    if not re.fullmatch(r"[0-9+\-/, ()]+", v):
+        return v, "Enter the phone number only (digits, spaces, + or -)."
+    if len(re.sub(r"\D", "", v)) < 10:
+        return v, "The phone number needs at least 10 digits."
+    return v, None
+
+
+@bp.route("/<int:wid>/card-details", methods=["POST"])
+@require("operator")
+def card_details(wid):
+    """Save the blood group and / or emergency contact number typed on the ID cards page."""
+    con = get_db()
+    w = get_worker(con, wid)
+    changes = {}
+    if "blood_group" in request.form:
+        bg = (request.form.get("blood_group") or "").strip().upper() or None
+        if bg and bg not in BLOOD_GROUPS:
+            return _json_or_back(False, "Choose a blood group from the list.")
+        changes["blood_group"] = bg
+    if "emergency_contact" in request.form:
+        ec, err = clean_emergency(request.form.get("emergency_contact"))
+        if err:
+            return _json_or_back(False, err)
+        changes["emergency_contact"] = ec
+    changes = {k: v for k, v in changes.items() if (w.get(k) or None) != v}
+    if changes:
+        con.execute(f"UPDATE workers SET {', '.join(k + ' = ?' for k in changes)}, "
+                    f"updated_at = datetime('now','localtime') WHERE id = ?", [*changes.values(), wid])
+        audit(con, "worker", wid, "update", {k: [w.get(k), v] for k, v in changes.items()} | {"source": "ID cards"})
+        con.commit()
+    fresh = get_worker(con, wid)
+    return _json_or_back(True, "Saved.", blood_group=fresh.get("blood_group") or "",
+                         emergency_contact=fresh.get("emergency_contact") or "")
 
 
 @bp.route("/id-cards.pdf")

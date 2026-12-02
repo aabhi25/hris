@@ -669,10 +669,7 @@ def _card_front(c, x, y, card, settings):
         c.restoreState()
         c.roundRect(px, py, pw, ph, 3.4, stroke=1, fill=0)
     else:
-        c.roundRect(px, py, pw, ph, 3.4, stroke=1, fill=1)
-        centre("PASTE", 106.6, "Poppins-Medium", 4.6, MIST)
-        centre("PHOTO", 114.0, "Poppins-Medium", 4.6, MIST)
-        centre("(passport size)", 120.8, "Poppins-Light", 3.4, MIST)
+        c.roundRect(px, py, pw, ph, 3.4, stroke=1, fill=1)        # left blank: a photo is pasted by hand
 
     # name
     centre((card.get("name") or "").upper(), 150.2, "Poppins-Bold", 8.5, NAVY, W - 14)
@@ -709,11 +706,18 @@ def _card_front(c, x, y, card, settings):
     c.rect(0, 0, W, CARD_H - 225.1, stroke=0, fill=1)
     address = _one_line(settings.get("id_card_return_to") or settings.get("company_address"))
     email = (settings.get("email") or "").split(",")[0].strip()
-    if address:
-        centre(f"If found, please return to: {address}", 232.2 if email else 235.0, "Poppins-Medium", 3.6,
-               colors.white, W - 8)
-    if email:
-        centre(email, 238.5 if address else 235.0, "Poppins-Medium", 3.5, ORANGE, W - 8)
+    line = f"If found, please return to: {address}" if address else ""
+    if line and pdfmetrics.stringWidth(line, "Poppins-Medium", 3.6) > W - 8:
+        lines = _wrap(line, "Poppins-Medium", 3.3, W - 8, 2)       # a long address takes two lines
+        centre(lines[0], 230.6, "Poppins-Medium", 3.3, colors.white, W - 8)
+        centre(lines[1] if len(lines) > 1 else "", 234.6, "Poppins-Medium", 3.3, colors.white, W - 8)
+        if email:
+            centre(email, 239.4, "Poppins-Medium", 3.4, ORANGE, W - 8)
+    else:
+        if line:
+            centre(line, 232.2 if email else 235.0, "Poppins-Medium", 3.6, colors.white, W - 8)
+        if email:
+            centre(email, 238.5 if line else 235.0, "Poppins-Medium", 3.5, ORANGE, W - 8)
 
     # cut line
     c.setStrokeColor(colors.HexColor("#999999"))
