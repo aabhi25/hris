@@ -145,7 +145,9 @@ def profile(wid):
     return render_template("workers/profile.html", w=w, probs=probs, rates=rates, history=history,
                            ledger=ledger, docs=docs, log=log, rate=rate, latest=latest,
                            balance=advance_balance(con, wid), doc_types=DOC_TYPES, have_docs=have_docs,
-                           tab=request.args.get("tab", "overview"), today=dt.date.today().isoformat(), epfo=epfo)
+                           tab=request.args.get("tab", "overview"), today=dt.date.today().isoformat(), epfo=epfo,
+                           photo_url=(url_for("workers.photo_thumb", wid=wid, v=photo[0])
+                                      if (photo := photo_docs(con, [wid]).get(wid)) else None))
 
 
 def _read_form(con):

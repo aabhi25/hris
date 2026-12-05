@@ -1,39 +1,52 @@
 {% extends 'base.html' %}{% from 'macros.html' import dc %}
 {% block title %}{{ w.name }}{% endblock %}
 {% block content %}
-{% set photo = docs|selectattr('doc_type', 'equalto', 'photo')|list %}
 <div class="crumb"><a href="{{ url_for('workers.index') }}">{{ icon('arrow-left', 14) }} Workers</a></div>
-<div class="card">
-  <div class="profile-head">
-    <div class="avatar">{% if photo %}<img src="{{ url_for('workers.get_doc', wid=w.id, did=photo[0].id) }}" alt="">{% else %}{{ (w.name or '?')[:1] }}{% endif %}</div>
-    <div style="flex:1;min-width:0">
-      <h1>{{ w.name }}
-        {% if w.dol %}<span class="badge grey">Left {{ w.dol|date }}</span>{% else %}<span class="badge ok">Working</span>{% endif %}
-        {% if probs.fix %}<span class="badge err">{{ probs.fix|length }} to fix</span>{% endif %}
-      </h1>
-      <div class="meta">
-        {% if w.client_name_alias and w.client_name_alias|upper != (w.name or '')|upper %}<span title="Name on the client's attendance sheet">On client's sheet: <b>{{ w.client_name_alias }}</b></span>{% endif %}
-        <span class="mono" title="Code used on reports">{{ w|wcode }}</span>{% if w.code %}<span class="muted" title="KJS ID">KJS ID <span class="mono">{{ w.emp_id }}</span></span>{% endif %}<span>{{ w.client_name or 'No company' }}</span>
-        <span>{{ w.department or '' }}</span><span>{{ w.designation or '' }}</span>
-        <span>Joined {{ w.doj|date }}</span>
-        {% if rate %}<span>Rate ₹{{ (rate.basic + rate.vda)|inr }} / month</span>{% endif %}
+{% set shown_name = w|wname %}
+<div class="card profile-card">
+  <div class="ph-top">
+    <div class="ph-photo">{% if photo_url %}<img src="{{ photo_url }}" alt="Photo of {{ shown_name }}">{% else %}<span>{{ (shown_name.split()|map('first')|join)[:2]|upper }}</span>{% endif %}</div>
+    <div class="ph-id">
+      <div class="ph-name">
+        <h1>{{ shown_name }}</h1>
+        {% if w.dol %}<span class="badge grey">Left {{ w.dol|date }}</span>{% else %}<span class="badge ok">{{ icon('check', 12) }} Working</span>{% endif %}
+        {% if probs.fix %}<span class="badge err">{{ icon('alert', 12) }} {{ probs.fix|length }} to fix</span>{% endif %}
+        {% if probs.confirm %}<span class="badge warn">{{ probs.confirm|length }} to confirm</span>{% endif %}
+      </div>
+      <div class="ph-codes">
+        <span class="ph-code" title="Code used on reports">{{ w|wcode }}</span>
+        {% if w.code %}<span title="Our own employee ID">KJS ID <b class="mono">{{ w.emp_id }}</b></span>{% endif %}
+        {% if shown_name|upper != (w.name or '')|upper %}<span title="Name as on Aadhaar">Aadhaar name <b>{{ w.name }}</b></span>{% endif %}
+        {% if w.uan %}<span>UAN <b class="mono">{{ w.uan }}</b></span>{% endif %}
       </div>
     </div>
-    <div class="btn-row">
+    <div class="ph-actions">
       {% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.edit', wid=w.id) }}">{{ icon('edit', 16) }} Edit details</a>{% endif %}
       <a class="btn" href="{{ url_for('workers.id_card', wid=w.id) }}" target="_blank">{{ icon('user', 16) }} ID card</a>
-      <a class="btn" href="{{ url_for('reports.employment_card', wid=w.id) }}" target="_blank">{{ icon('printer', 16) }} Employment card</a>
-      {% if can('admin') %}<form method="post" action="{{ url_for('workers.view_as', wid=w.id) }}" style="display:inline" title="See this worker's own app, as they see it (read-only)"><button class="btn">{{ icon('user', 16) }} View as worker</button></form>{% endif %}
-      {% if can('operator') %}
-        {% if w.dol %}
-        <form method="post" action="{{ url_for('workers.leave', wid=w.id) }}" data-confirm="Clear the leaving date and mark as working again?"><input type="hidden" name="undo" value="1"><button class="btn">Rejoin</button></form>
-        {% else %}<button class="btn danger" data-open="dlg-leave">Mark as left</button>{% endif %}
-      {% endif %}
+      <details class="usermenu more-menu">
+        <summary class="btn" aria-label="More actions">More <svg class="ic chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="um-panel">
+          <a class="um-item" href="{{ url_for('reports.employment_card', wid=w.id) }}" target="_blank">{{ icon('printer', 16) }} Employment card</a>
+          {% if can('admin') %}<form method="post" action="{{ url_for('workers.view_as', wid=w.id) }}"><button class="um-item" title="See this worker's own app, as they see it (read-only)">{{ icon('user', 16) }} View as worker</button></form>{% endif %}
+          {% if can('operator') %}
+            {% if w.dol %}
+            <form method="post" action="{{ url_for('workers.leave', wid=w.id) }}" data-confirm="Clear the leaving date and mark as working again?"><input type="hidden" name="undo" value="1"><button class="um-item">{{ icon('history', 16) }} Rejoin</button></form>
+            {% else %}<button type="button" class="um-item danger" data-open="dlg-leave">{{ icon('logout', 16) }} Mark as left</button>{% endif %}
+          {% endif %}
+        </div>
+      </details>
     </div>
   </div>
+  <dl class="ph-facts">
+    <div><dt>Company</dt><dd>{{ w.client_name or 'No company' }}</dd></div>
+    <div><dt>Department</dt><dd>{{ w.department or '–' }}</dd></div>
+    <div><dt>Designation</dt><dd>{{ w.designation or '–' }}</dd></div>
+    <div><dt>Joined</dt><dd>{{ w.doj|date or '–' }}</dd></div>
+    <div><dt>Rate / month</dt><dd>{% if rate %}₹{{ (rate.basic + rate.vda)|inr }}{% else %}–{% endif %}</dd></div>
+  </dl>
   {% if probs.fix or probs.confirm %}
-  <div class="grid g2" style="margin-top:16px">
-    {% if probs.fix %}<div class="note err"><b>To fix</b><ul class="problems">{% for p in probs.fix %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+  <div class="ph-notes">
+    {% if probs.fix %}<div class="note err"><b>{{ icon('alert', 14) }} To fix</b><ul class="problems">{% for p in probs.fix %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
     {% if probs.confirm %}<div class="note warn"><b>Please confirm</b><ul class="problems">{% for p in probs.confirm %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
   </div>
   {% endif %}
