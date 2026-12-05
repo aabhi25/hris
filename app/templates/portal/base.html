@@ -1,0 +1,32 @@
+{% extends 'portal/_shell.html' %}
+{% block body %}
+{% set ep = request.endpoint or '' %}
+{% set me = g.worker %}
+{% if g.viewing_as %}
+<div class="viewas-bar">
+  <span>{{ icon('user', 16) }} Viewing as <b>{{ me|wname }}</b> ({{ me|wcode }}) — exactly what they see. Read-only.</span>
+  <form method="post" action="{{ url_for('portal.logout') }}"><button class="btn sm">{{ icon('arrow-left', 14) }} Back to admin</button></form>
+</div>
+{% endif %}
+<header class="p-top">
+  <a class="p-brand" href="{{ url_for('portal.home') }}"><span class="brand-mark">{{ portal_badge }}</span><span>{{ portal_company }}</span></a>
+  <details class="usermenu p-menu">
+    <summary aria-label="Account menu"><span class="avatar-sm">{{ ((me|wname).split()|map('first')|join)[:2]|upper }}</span></summary>
+    <div class="um-panel">
+      <div class="um-head"><b>{{ me|wname }}</b><span>{{ me|wcode }}</span></div>
+      <a class="um-item" href="{{ url_for('portal.password') }}">{{ icon('lock', 16) }} Change password</a>
+      <form method="post" action="{{ url_for('portal.logout') }}"><button class="um-item danger">{{ icon('logout', 16) }} {{ 'Back to admin' if g.viewing_as else 'Sign out' }}</button></form>
+    </div>
+  </details>
+</header>
+<nav class="p-tabs" aria-label="Sections">
+  <a href="{{ url_for('portal.home') }}" class="{{ 'on' if ep == 'portal.home' }}">{{ icon('home', 20) }}<span>Home</span></a>
+  <a href="{{ url_for('portal.attendance') }}" class="{{ 'on' if ep == 'portal.attendance' }}">{{ icon('calendar', 20) }}<span>Attendance</span></a>
+  <a href="{{ url_for('portal.slips') }}" class="{{ 'on' if ep == 'portal.slips' }}">{{ icon('wallet', 20) }}<span>Wage slips</span></a>
+  <a href="{{ url_for('portal.details') }}" class="{{ 'on' if ep == 'portal.details' }}">{{ icon('user', 20) }}<span>My details</span></a>
+</nav>
+<main class="p-main">
+  {% include 'portal/_flashes.html' %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}

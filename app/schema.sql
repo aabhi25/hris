@@ -256,3 +256,25 @@ CREATE INDEX IF NOT EXISTS ix_ot_month    ON overtime(month);
 CREATE INDEX IF NOT EXISTS ix_ledger_wk   ON ledger(worker_id, wage_month);
 CREATE INDEX IF NOT EXISTS ix_rates_wk    ON wage_rates(worker_id, effective_from);
 CREATE INDEX IF NOT EXISTS ix_audit_ent   ON audit_log(entity, entity_id);
+
+-- Worker self-service sign-in (/my). No row, or no password_hash: the worker still has the
+-- starting password (their code) and must confirm their Aadhaar's last 4 digits to set their own.
+CREATE TABLE IF NOT EXISTS worker_logins (
+    worker_id     INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE,
+    password_hash TEXT,
+    activated_at  TEXT,
+    last_login    TEXT,
+    disabled      INTEGER NOT NULL DEFAULT 0
+);
+
+-- "Something wrong? Tell us": corrections a worker asks the office to make.
+CREATE TABLE IF NOT EXISTS worker_requests (
+    id          INTEGER PRIMARY KEY,
+    worker_id   INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    topic       TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'open',     -- open | done
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    resolved_at TEXT,
+    resolved_by TEXT
+);

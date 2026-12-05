@@ -8,7 +8,8 @@ import re
 import secrets
 from pathlib import Path
 
-from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for)
+from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session,
+                   url_for)
 from werkzeug.utils import secure_filename
 
 from ..db import get_db, audit, diff, next_emp_id
@@ -568,7 +569,10 @@ def id_cards_page():
 @bp.route("/<int:wid>/photo.jpg")
 def photo_thumb(wid):
     """Small copy of the worker's latest photo, for lists."""
-    con = get_db()
+    return thumb_response(get_db(), wid)
+
+
+def thumb_response(con, wid):
     found = photo_docs(con, [wid]).get(wid)
     if not found:
         abort(404)
@@ -689,3 +693,17 @@ def id_card(wid):
     w = get_worker(con, wid)
     from ..util import worker_code
     return _send_cards(con, [w], f"ID-card-{worker_code(w)}.pdf")
+
+
+# ---------------------------------------------------------------- the worker's own app, as they see it
+
+@bp.route("/<int:wid>/view-as", methods=["POST"])
+@require("admin")
+def view_as(wid):
+    """Open this worker's self-service app (read-only) from the admin account."""
+    con = get_db()
+    get_worker(con, wid)
+    session["view_as"] = wid
+    audit(con, "worker", wid, "view_as", None)
+    con.commit()
+    return redirect(url_for("portal.home"))

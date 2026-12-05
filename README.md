@@ -47,6 +47,16 @@ The Home screen lists these steps and ticks each one when it is done:
 * **operator**: data entry and locking
 * **viewer**: look and print only
 
+## Worker app (/my)
+
+Workers sign in on their phone at `/my` with their code (the client's employee code, or the KJS ID).
+The first password is the code itself; on first sign-in they confirm the last 4 digits of their
+Aadhaar and choose their own password. They see their details (Aadhaar and bank masked), a day-by-day
+attendance calendar, and wage slips for months whose payroll is **locked**, and can ask the office to
+correct a detail. Admins manage this under **Admin > Worker logins** (reset password, switch off,
+correction requests) and can open any worker's app read-only with **View as worker**. Workers who
+have left can sign in for 90 days (Settings > Worker sign-in).
+
 ## Security
 
 The app is on the internet, so it has these protections:

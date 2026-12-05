@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "id_card_tagline": "",
     "id_card_label": "CONTRACT EMPLOYEE",
     "id_card_return_to": "",
+    "portal_exit_days": "90",
 }
 
 DEFAULT_RATES = dict(
@@ -92,6 +93,11 @@ def migrate(con) -> None:
         version = 4
     if version < 5:
         _migrate_v5(con)
+        version = 5
+    if version < 6:
+        # v6: worker sign-in (worker_logins, worker_requests); the tables come from the schema.
+        con.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
+        con.commit()
 
 
 def _migrate_v2(con) -> None:

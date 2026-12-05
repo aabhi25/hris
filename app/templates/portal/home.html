@@ -1,0 +1,40 @@
+{% extends 'portal/base.html' %}{% block title %}Home{% endblock %}
+{% block content %}
+<section class="p-hero">
+  {% if photo %}<img class="p-photo" src="{{ photo }}" alt="">{% else %}<div class="p-photo p-initials">{{ (display_name.split()|map('first')|join)[:2]|upper }}</div>{% endif %}
+  <div>
+    <div class="p-hello">Namaste,</div>
+    <h1>{{ display_name|title }}</h1>
+    <div class="p-meta"><span class="mono">{{ w|wcode }}</span> · {{ w.designation or 'Worker' }}{% if w.client_name %} · {{ w.client_name }}{% endif %}</div>
+    {% if w.dol %}<span class="badge grey">Left on {{ w.dol|date }}</span>{% endif %}
+  </div>
+</section>
+
+<div class="p-grid">
+  <a class="card p-tile" href="{{ url_for('portal.attendance') }}">
+    <div class="p-tile-head">{{ icon('calendar', 18) }} Attendance{% if att %} · {{ att.month|monthlong }}{% endif %}</div>
+    {% if summary %}
+    <div class="p-stats">
+      <div><b>{{ summary.present|days }}</b><span>Present</span></div>
+      <div><b>{{ summary.absent }}</b><span>Absent</span></div>
+      <div><b>{{ pay.total_days|days if pay else '–' }}</b><span>Paid days</span></div>
+      <div><b>{{ pay.ot_actual|days if pay and pay.ot_actual else '0' }}</b><span>OT hours</span></div>
+    </div>
+    {% else %}<p class="muted">No attendance yet.</p>{% endif %}
+    <span class="p-more">See every day →</span>
+  </a>
+
+  <a class="card p-tile" href="{{ url_for('portal.slips') }}">
+    <div class="p-tile-head">{{ icon('wallet', 18) }} Latest wage slip</div>
+    {% if slip %}
+    <div class="p-big">₹{{ slip.net|inr }}</div>
+    <div class="muted">Net pay for {{ slip.month|monthlong }} · {{ slip.total_days|days }} paid days</div>
+    {% else %}<p class="muted">Your wage slips appear here once the office finalises the month's payroll.</p>{% endif %}
+    <span class="p-more">All wage slips →</span>
+  </a>
+</div>
+
+<a class="card p-row" href="{{ url_for('portal.details') }}">
+  {{ icon('user', 18) }}<div><b>My details</b><span class="muted small">UAN, bank, ESIC and personal details{% if open_requests %} · {{ open_requests }} correction{{ 's' if open_requests > 1 }} pending{% endif %}</span></div>
+</a>
+{% endblock %}

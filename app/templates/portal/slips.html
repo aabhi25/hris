@@ -1,0 +1,22 @@
+{% extends 'portal/base.html' %}{% block title %}Wage slips{% endblock %}
+{% block content %}
+<h1 class="p-h1">Wage slips</h1>
+{% for p in pending %}
+<div class="note info" style="margin-bottom:14px">{{ p.month|monthlong }}: being prepared. The slip appears here once the office finalises payroll.</div>
+{% endfor %}
+{% for p in final %}
+<div class="card p-slip">
+  <div class="p-slip-top"><div><b>{{ p.month|monthlong }}</b><span class="muted small">{{ p.total_days|days }} paid days{% if p.ot_actual %} · {{ p.ot_actual|days }} OT hours{% endif %}</span></div>
+    <div class="p-net">₹{{ p.net|inr }}<span>Net pay</span></div></div>
+  <div class="p-slip-nums">
+    <div><span>Gross</span><b>₹{{ p.gross|inr }}</b></div>
+    <div><span>PF</span><b>₹{{ p.pf|inr }}</b></div>
+    <div><span>ESI</span><b>₹{{ p.esi|inr }}</b></div>
+    <div><span>Other deductions</span><b>₹{{ (p.total_deduction - p.pf - p.esi)|inr }}</b></div>
+  </div>
+  <a class="btn block" href="{{ url_for('portal.slip_pdf', month=p.month[:7]) }}" target="_blank">{{ icon('download', 16) }} Download wage slip (PDF)</a>
+</div>
+{% else %}
+<div class="card"><div class="empty">{{ icon('wallet', 28) }}<div>No wage slips yet.</div></div></div>
+{% endfor %}
+{% endblock %}

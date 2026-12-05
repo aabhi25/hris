@@ -102,15 +102,16 @@ def password_problem(password: str, username: str = "") -> str | None:
 
 def check_idle() -> object | None:
     """Sign out after inactivity. Returns a redirect response, or None."""
-    if not session.get("uid"):
+    if not session.get("uid") and not session.get("wid"):
         return None
     limit = current_app.config.get("IDLE_MINUTES", 60) * 60
     now = int(time.time())
     last = session.get("_seen", now)
     if now - last > limit:
+        worker = bool(session.get("wid"))
         session.clear()
         flash("You were signed out after a period of inactivity. Please sign in again.", "info")
-        return redirect(url_for("core.login"))
+        return redirect(url_for("portal.login" if worker else "core.login"))
     session["_seen"] = now
     session.permanent = True
     return None

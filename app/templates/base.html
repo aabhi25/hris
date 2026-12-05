@@ -31,6 +31,7 @@
       <div class="nav-label">Admin</div>
       <a href="{{ url_for('admin.settings') }}" class="{{ 'on' if ep in ('admin.settings','admin.rates','admin.lists','admin.import_workbook','admin.import_done') }}">{{ icon('settings') }} Settings</a>
       <a href="{{ url_for('admin.users') }}" class="{{ 'on' if ep == 'admin.users' }}">{{ icon('user') }} Users</a>
+      <a href="{{ url_for('admin.worker_logins') }}" class="{{ 'on' if ep == 'admin.worker_logins' }}">{{ icon('lock') }} Worker logins{% if open_requests %} <span class="badge warn">{{ open_requests }}</span>{% endif %}</a>
       <a href="{{ url_for('admin.backups') }}" class="{{ 'on' if ep == 'admin.backups' }}">{{ icon('download') }} Backups</a>
       <a href="{{ url_for('admin.log') }}" class="{{ 'on' if ep == 'admin.log' }}">{{ icon('history') }} Change log</a>
       {% endif %}

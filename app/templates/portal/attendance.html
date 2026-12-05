@@ -1,0 +1,32 @@
+{% extends 'portal/base.html' %}{% block title %}Attendance{% endblock %}
+{% block content %}
+<div class="p-head">
+  <h1 class="p-h1">Attendance</h1>
+  {% if months %}<form method="get"><select name="month" data-autosubmit aria-label="Month">
+    {% for m in months %}<option value="{{ m[:7] }}" {{ 'selected' if m == month }}>{{ m|monthlong }}</option>{% endfor %}
+  </select></form>{% endif %}
+</div>
+{% if not month %}
+<div class="card"><div class="empty">{{ icon('calendar', 28) }}<div>No attendance yet.</div></div></div>
+{% else %}
+<div class="p-stats card">
+  <div><b>{{ summary.present|days }}</b><span>Present</span></div>
+  <div><b>{{ summary.absent }}</b><span>Absent</span></div>
+  <div><b>{{ pay.total_days|days if pay else '–' }}</b><span>Paid days</span></div>
+  <div><b>{{ ot|days if ot else '0' }}</b><span>OT hours</span></div>
+</div>
+<div class="card p-cal">
+  <div class="p-cal-head">{% for d in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<span>{{ d }}</span>{% endfor %}</div>
+  {% for week in weeks %}<div class="p-cal-row">
+    {% for c in week %}{% if c %}<div class="p-day c-{{ c.code or 'none' }}{{ ' today' if c.today }}" title="{{ DAY_CODES.get(c.code, c.code or 'Not marked') }}"><span class="n">{{ c.day }}</span><span class="cd">{{ c.code or '·' }}</span></div>
+    {% else %}<div class="p-day blank"></div>{% endif %}{% endfor %}
+  </div>{% endfor %}
+</div>
+<div class="card card-body p-legend">
+  {% for code, label in DAY_CODES.items() if summary.counts.get(code) %}
+  <div><span class="p-chip c-{{ code }}">{{ code }}</span> {{ label.split(' (')[0] }} <b>{{ summary.counts[code] }}</b></div>
+  {% endfor %}
+</div>
+<p class="muted small">As per the attendance sheet from {{ w.client_name or 'the company' }}. Paid days and wages are worked out by the office.</p>
+{% endif %}
+{% endblock %}

@@ -23,6 +23,7 @@
       {% if can('operator') %}<a class="btn primary" href="{{ url_for('workers.edit', wid=w.id) }}">{{ icon('edit', 16) }} Edit details</a>{% endif %}
       <a class="btn" href="{{ url_for('workers.id_card', wid=w.id) }}" target="_blank">{{ icon('user', 16) }} ID card</a>
       <a class="btn" href="{{ url_for('reports.employment_card', wid=w.id) }}" target="_blank">{{ icon('printer', 16) }} Employment card</a>
+      {% if can('admin') %}<form method="post" action="{{ url_for('workers.view_as', wid=w.id) }}" style="display:inline" title="See this worker's own app, as they see it (read-only)"><button class="btn">{{ icon('user', 16) }} View as worker</button></form>{% endif %}
       {% if can('operator') %}
         {% if w.dol %}
         <form method="post" action="{{ url_for('workers.leave', wid=w.id) }}" data-confirm="Clear the leaving date and mark as working again?"><input type="hidden" name="undo" value="1"><button class="btn">Rejoin</button></form>

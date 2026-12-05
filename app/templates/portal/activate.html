@@ -1,0 +1,25 @@
+{% extends 'portal/_shell.html' %}{% block title %}Set your password{% endblock %}{% block body_class %} p-auth{% endblock %}
+{% block body %}
+<main class="p-auth-card">
+  <div class="p-auth-brand"><span class="brand-mark">{{ portal_badge }}</span><div><b>{{ portal_company }}</b><span>Worker app</span></div></div>
+  <h1>Welcome, {{ (w|wname).split()[0]|title }}</h1>
+  {% include 'portal/_flashes.html' %}
+  {% if has_aadhaar %}
+  <p class="lede">To keep your account safe, confirm it is you and choose your own password.</p>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="field"><label for="a4">Last 4 digits of your Aadhaar</label>
+      <input id="a4" type="text" name="aadhaar4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="0000" class="p-pin"></div>
+    <div class="field"><label for="p1">New password</label>
+      <input id="p1" type="password" name="password" autocomplete="new-password" required minlength="6">
+      <div class="hint">At least 6 characters (8 if only numbers). Not your employee code.</div></div>
+    <div class="field"><label for="p2">New password again</label>
+      <input id="p2" type="password" name="password2" autocomplete="new-password" required minlength="6"></div>
+    <button class="btn primary block">Save and continue</button>
+  </form>
+  {% else %}
+  <div class="note err">Your Aadhaar number is not in our records, so we cannot confirm it is you. Please ask the office to add it, then sign in again.</div>
+  <p style="text-align:center;margin-top:16px"><a href="{{ url_for('portal.login') }}">Back to sign in</a></p>
+  {% endif %}
+</main>
+{% endblock %}

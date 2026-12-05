@@ -32,6 +32,7 @@ SETTING_GROUPS = [
     ("Invoice and bank", [("invoice_prefix", "Invoice number prefix"), ("sac_code", "SAC code"),
                           ("bank_name", "Bank name"), ("bank_branch", "Branch"), ("bank_account", "Account number"),
                           ("bank_ifsc", "IFSC")]),
+    ("Worker sign-in", [("portal_exit_days", "Days a worker who has left can still sign in (0 = not at all)")]),
     ("ID card", [("id_card_badge", "Badge text in the shield (blank = employee ID prefix)"),
                  ("id_card_tagline", "Tagline under the company name"),
                  ("id_card_label", "Label (e.g. CONTRACT EMPLOYEE)"),
@@ -443,3 +444,82 @@ def import_done(job_id):
         session["month"] = latest
     flash(f"Workbook imported in {round(job['finished'] - job['started'], 1)} seconds.", "ok")
     return render_template("admin/import_done.html", report=job["report"])
+
+
+# ---------------------------------------------------------------- worker sign-in (the /my app)
+
+@bp.route("/worker-logins")
+@require("admin")
+def worker_logins():
+    from . import selected
+    from .. import portal as pt
+    con = get_db()
+    _, cid = selected()
+    state = request.args.get("state", "all")
+    q = (request.args.get("q") or "").strip()
+    sql = ("SELECT w.*, c.name client_name, l.password_hash, l.activated_at, l.last_login, "
+           "COALESCE(l.disabled, 0) disabled FROM workers w LEFT JOIN clients c ON c.id = w.client_id "
+           "LEFT JOIN worker_logins l ON l.worker_id = w.id WHERE (w.dol IS NULL OR w.dol = '' OR w.dol >= date('now', ?))")
+    try:
+        exit_days = max(0, int(get_settings(con).get("portal_exit_days") or 0))
+    except ValueError:
+        exit_days = 90
+    p = [f"-{exit_days} days"]
+    if cid:
+        sql += " AND w.client_id = ?"
+        p.append(cid)
+    if q:
+        sql += " AND (w.code LIKE ? OR w.emp_id LIKE ? OR w.name LIKE ? OR w.client_name_alias LIKE ?)"
+        p += [f"%{q}%"] * 4
+    rows = [dict(r) for r in con.execute(sql + " ORDER BY COALESCE(w.register_sr, 99999), w.name", p)]
+    for r in rows:
+        r["state"] = "off" if r["disabled"] else ("active" if r["password_hash"] else "new")
+        r["no_aadhaar"] = not pt.aadhaar_last4(r)
+    counts = {k: sum(1 for r in rows if r["state"] == k) for k in ("active", "new", "off")}
+    if state in counts:
+        rows = [r for r in rows if r["state"] == state]
+    reqs = [dict(r) for r in con.execute(
+        "SELECT r.*, w.name, w.client_name_alias, w.code, w.emp_id FROM worker_requests r "
+        "JOIN workers w ON w.id = r.worker_id WHERE r.status = 'open' ORDER BY r.id")]
+    return render_template("admin/worker_logins.html", rows=rows, counts=counts, state=state, q=q, reqs=reqs,
+                           exit_days=exit_days,
+                           portal_url=request.host_url.rstrip("/") + url_for("portal.login"))
+
+
+@bp.route("/worker-logins/<int:wid>", methods=["POST"])
+@require("admin")
+def worker_login_action(wid):
+    from .. import portal as pt
+    con = get_db()
+    w = con.execute("SELECT * FROM workers WHERE id = ?", (wid,)).fetchone()
+    if not w:
+        abort(404)
+    action = request.form.get("action")
+    code = worker_code(w)
+    if action == "reset":
+        pt.reset(con, wid)
+        flash(f"{code}: password reset. They sign in with their code ({code}) and confirm their Aadhaar again.", "ok")
+    elif action in ("off", "on"):
+        pt.set_disabled(con, wid, action == "off")
+        flash(f"{code}: sign-in switched {action}.", "ok")
+    else:
+        abort(400)
+    audit(con, "worker_login", wid, action, None)
+    con.commit()
+    nxt = request.form.get("next") or ""
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("admin.worker_logins"))
+
+
+@bp.route("/worker-requests/<int:rid>/done", methods=["POST"])
+@require("admin")
+def worker_request_done(rid):
+    con = get_db()
+    r = con.execute("SELECT * FROM worker_requests WHERE id = ?", (rid,)).fetchone()
+    if not r:
+        abort(404)
+    con.execute("UPDATE worker_requests SET status = 'done', resolved_at = datetime('now','localtime'), "
+                "resolved_by = ? WHERE id = ?", (g.user["username"], rid))
+    audit(con, "worker_request", r["worker_id"], "done", {"topic": r["topic"]})
+    con.commit()
+    flash("Marked as done. The worker sees it as corrected.", "ok")
+    return redirect(url_for("admin.worker_logins"))

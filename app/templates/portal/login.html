@@ -1,0 +1,20 @@
+{% extends 'portal/_shell.html' %}{% block title %}Sign in{% endblock %}{% block body_class %} p-auth{% endblock %}
+{% block body %}
+<main class="p-auth-card">
+  <div class="p-auth-brand"><span class="brand-mark">{{ portal_badge }}</span><div><b>{{ portal_company }}</b><span>Worker app</span></div></div>
+  <h1>Sign in</h1>
+  <p class="lede">See your details, attendance and wage slips.</p>
+  {% include 'portal/_flashes.html' %}
+  <form method="post" autocomplete="on">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="field"><label for="code">Employee code</label>
+      <input id="code" type="text" name="code" value="{{ code }}" autocomplete="username" autocapitalize="characters" spellcheck="false" required placeholder="As on your ID card"></div>
+    <div class="field"><label for="pw">Password</label>
+      <input id="pw" type="password" name="password" autocomplete="current-password" required placeholder="Your password"></div>
+    <button class="btn primary block">Sign in</button>
+  </form>
+  <div class="note" style="margin-top:18px"><b>First time?</b> Your password is your employee code. You will then confirm the last 4 digits of your Aadhaar and choose your own password.</div>
+  <p class="muted small" style="text-align:center;margin-top:18px">Forgot your password? Ask the office to reset it.<br>
+    <a href="{{ url_for('core.login') }}">Office staff sign in</a></p>
+</main>
+{% endblock %}

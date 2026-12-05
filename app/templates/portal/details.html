@@ -1,0 +1,56 @@
+{% extends 'portal/base.html' %}{% block title %}My details{% endblock %}
+{% macro row(label, value, mono=False) %}<div class="p-dl-row"><dt>{{ label }}</dt><dd class="{{ 'mono' if mono }}">{{ value if value else '–' }}</dd></div>{% endmacro %}
+{% block content %}
+<section class="p-hero small">
+  {% if photo %}<img class="p-photo" src="{{ photo }}" alt="">{% else %}<div class="p-photo p-initials">{{ (display_name.split()|map('first')|join)[:2]|upper }}</div>{% endif %}
+  <div><h1>{{ display_name|title }}</h1><div class="p-meta"><span class="mono">{{ w|wcode }}</span>{% if w.code %} · KJS ID <span class="mono">{{ w.emp_id }}</span>{% endif %}</div></div>
+</section>
+
+<div class="card"><div class="card-head"><h2>Work</h2></div><dl class="p-dl">
+  {{ row('Company', w.client_name) }}
+  {{ row('Work site', w.client_location) }}
+  {{ row('Department', w.department) }}
+  {{ row('Designation', w.designation) }}
+  {{ row('Date of joining', w.doj|date) }}
+  {% if w.dol %}{{ row('Date of leaving', w.dol|date) }}{% endif %}
+</dl></div>
+
+<div class="card"><div class="card-head"><h2>PF, ESI and bank</h2></div><dl class="p-dl">
+  {{ row('UAN (PF)', w.uan, True) }}
+  {{ row('PF member ID', w.pf_member_id, True) }}
+  {{ row('ESIC IP number', w.esic_ip, True) }}
+  {{ row('Bank account', mask(w.bank_account), True) }}
+  {{ row('IFSC', w.ifsc, True) }}
+</dl>
+{% if w.uan %}<div class="card-body small muted" style="border-top:1px solid var(--line)">Check your PF passbook on the EPFO member portal:
+  <a href="https://unifiedportal-mem.epfindia.gov.in/memberinterface/" target="_blank" rel="noopener">unifiedportal-mem.epfindia.gov.in</a></div>{% endif %}
+</div>
+
+<div class="card"><div class="card-head"><h2>Personal</h2></div><dl class="p-dl">
+  {{ row('Name (as on Aadhaar)', w.name) }}
+  {{ row(("Husband's name" if w.relation == 'H' else "Father's name"), w.father_name) }}
+  {{ row('Date of birth', w.dob|date) }}
+  {{ row('Gender', w.gender) }}
+  {{ row('Mobile', w.mobile, True) }}
+  {{ row('Aadhaar', mask(w.aadhaar, 4, 4), True) }}
+  {{ row('Blood group', w.blood_group) }}
+  {{ row('Emergency contact', w.emergency_contact, True) }}
+  {{ row('Address', w.permanent_address) }}
+</dl></div>
+
+<div class="card" id="requests"><div class="card-head"><h2>Something wrong? Tell us</h2></div>
+  <form method="post" class="card-body">
+    <div class="field"><label for="topic">What is wrong?</label>
+      <select id="topic" name="topic" required><option value="">Choose…</option>{% for t in topics %}<option>{{ t }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="msg">What should it be?</label>
+      <textarea id="msg" name="message" rows="3" maxlength="500" required placeholder="e.g. My date of birth is 12-08-1996"></textarea></div>
+    <button class="btn primary block" {{ 'disabled' if g.viewing_as }}>{{ icon('upload', 16) }} Send to the office</button>
+  </form>
+  {% if requests_ %}
+  <ul class="p-requests">
+    {% for r in requests_ %}<li><div><b>{{ r.topic }}</b> <span class="muted small">{{ r.created_at[:10]|date }}</span><div class="small">{{ r.message }}</div></div>
+      {% if r.status == 'done' %}<span class="badge ok">{{ icon('check', 12) }} Corrected</span>{% else %}<span class="badge warn">With the office</span>{% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

@@ -35,8 +35,10 @@ def load_user():
     if uid:
         u = con.execute("SELECT * FROM users WHERE id = ? AND active = 1", (uid,)).fetchone()
         g.user = dict(u) if u else None
-    if request.endpoint in OPEN_ENDPOINTS:
-        return None
+    if g.user is None and session.get("view_as"):
+        session.pop("view_as", None)
+    if request.endpoint in OPEN_ENDPOINTS or (request.endpoint or "").startswith("portal."):
+        return None                     # the worker app checks its own sign-in
     if not con.execute("SELECT 1 FROM users").fetchone():
         return redirect(url_for("core.setup"))
     if g.user is None:
@@ -58,6 +60,8 @@ def inject():
         month_options=month_choices(),
         latest_month=con.execute("SELECT MAX(month) m FROM attendance").fetchone()["m"],
         company=get_settings(con).get("company_name") or "KJS HRMS",
+        open_requests=con.execute("SELECT COUNT(*) n FROM worker_requests WHERE status = 'open'").fetchone()["n"]
+        if can("admin") else 0,
     )
 
 

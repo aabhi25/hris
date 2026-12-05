@@ -1,0 +1,78 @@
+{% extends 'base.html' %}{% block title %}Worker logins{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Worker logins</h1>
+    <div class="sub">Worker app link: <a href="{{ portal_url }}" target="_blank" rel="noopener"><b>{{ portal_url }}</b></a></div>
+    <div class="sub">Workers sign in with their code (client code, or KJS ID). The first password is the code itself;
+      they then confirm the last 4 digits of their Aadhaar and choose their own password.</div></div>
+</div>
+
+{% if reqs %}
+<div class="card flush" style="margin-bottom:20px">
+  <div class="card-head"><h2>Corrections asked for by workers</h2><span class="badge warn">{{ reqs|length }} open</span></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Asked on</th><th>Code</th><th>Name</th><th>About</th><th>What they wrote</th><th></th></tr></thead>
+    <tbody>
+    {% for r in reqs %}
+    <tr>
+      <td class="nowrap">{{ r.created_at[:10]|date }}</td>
+      <td class="code">{{ r|wcode }}</td>
+      <td class="nowrap"><a href="{{ url_for('workers.profile', wid=r.worker_id) }}"><b>{{ r|wname }}</b></a></td>
+      <td class="nowrap">{{ r.topic }}</td><td>{{ r.message }}</td>
+      <td class="nowrap">
+        <a class="btn sm" href="{{ url_for('workers.edit', wid=r.worker_id) }}">{{ icon('edit', 14) }} Edit worker</a>
+        <form method="post" action="{{ url_for('admin.worker_request_done', rid=r.id) }}" style="display:inline">
+          <button class="btn sm ghost">{{ icon('check', 14) }} Done</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody></table></div>
+</div>
+{% endif %}
+
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name or code" data-filter="#wl">
+  <input type="hidden" name="state" value="{{ state }}">
+  <div class="seg">
+    <a href="{{ url_for('admin.worker_logins', q=q) }}" class="{{ 'on' if state == 'all' }}">All</a>
+    <a href="{{ url_for('admin.worker_logins', q=q, state='active') }}" class="{{ 'on' if state == 'active' }}">Signed in <span class="badge ok">{{ counts.active }}</span></a>
+    <a href="{{ url_for('admin.worker_logins', q=q, state='new') }}" class="{{ 'on' if state == 'new' }}">Not yet <span class="badge grey">{{ counts.new }}</span></a>
+    <a href="{{ url_for('admin.worker_logins', q=q, state='off') }}" class="{{ 'on' if state == 'off' }}">Switched off <span class="badge {{ 'err' if counts.off else 'grey' }}">{{ counts.off }}</span></a>
+  </div>
+  <span class="muted small">Company from the top bar. Workers who left more than {{ exit_days }} days ago are not listed.</span>
+</form>
+
+<div class="card flush"><div class="table-wrap tall"><table class="data" id="wl">
+  <thead><tr><th>Code</th><th>Name</th><th>Company</th><th>Sign-in</th><th>First signed in</th><th>Last sign-in</th><th></th></tr></thead>
+  <tbody>
+  {% for w in rows %}
+  <tr>
+    <td class="code">{{ w|wcode }}</td>
+    <td class="nowrap"><a href="{{ url_for('workers.profile', wid=w.id) }}"><b>{{ w|wname }}</b></a>
+      {% if w.dol %}<span class="badge grey">Left {{ w.dol|date }}</span>{% endif %}</td>
+    <td class="nowrap">{{ w.client_name or '' }}</td>
+    <td>{% if w.state == 'off' %}<span class="badge err">Switched off</span>
+        {% elif w.state == 'active' %}<span class="badge ok">{{ icon('check', 12) }} Using the app</span>
+        {% else %}<span class="badge grey">Not yet</span>{% endif %}
+        {% if w.no_aadhaar and w.state != 'active' %}<div class="small" style="color:var(--err)">No Aadhaar on file: cannot finish first sign-in</div>{% endif %}</td>
+    <td class="nowrap">{{ (w.activated_at or '')[:10]|date }}</td>
+    <td class="nowrap">{% if w.last_login %}{{ w.last_login[:10]|date }} {{ w.last_login[11:16] }}{% endif %}</td>
+    <td class="nowrap">
+      <form method="post" action="{{ url_for('workers.view_as', wid=w.id) }}" style="display:inline">
+        <button class="btn sm">{{ icon('user', 14) }} View as</button></form>
+      {% if w.state == 'active' %}
+      <form method="post" action="{{ url_for('admin.worker_login_action', wid=w.id) }}" style="display:inline"
+            data-confirm="Reset {{ w|wcode }}'s password? They will sign in with their code again and confirm their Aadhaar.">
+        <input type="hidden" name="action" value="reset"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="btn sm ghost" title="Back to the starting password (their code)">{{ icon('lock', 14) }} Reset</button></form>
+      {% endif %}
+      <form method="post" action="{{ url_for('admin.worker_login_action', wid=w.id) }}" style="display:inline">
+        <input type="hidden" name="action" value="{{ 'on' if w.state == 'off' else 'off' }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="btn sm ghost">{{ 'Switch on' if w.state == 'off' else 'Switch off' }}</button></form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7"><div class="empty">{{ icon('users', 28) }}<div>No workers here.</div></div></td></tr>
+  {% endfor %}
+  </tbody></table></div></div>
+{% endblock %}
