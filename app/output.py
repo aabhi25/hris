@@ -346,12 +346,9 @@ def wage_slips_pdf(rows, settings, clients, pay_date=None, rates=None) -> bytes:
 
 # ---------------------------------------------------------------- PDF: invoice
 
-def invoice_pdf(settings, client, bill, inv) -> bytes:
-    buf = io.BytesIO()
-    doc = _doc(buf, A4, "Tax invoice")
-    st = _styles(9)
-    W = doc.width
-    B, L, R = st["body"], st["label"], st["right"]
+def _invoice_top(settings, st, W, inv_no, inv_date, bill_to, sac_text, po_no, po_date):
+    """Company heading, TAX INVOICE, and the from / bill-to / number / PO box (shared by all invoices)."""
+    B = st["body"]
     story = [
         Paragraph(_esc((settings.get("company_name") or "").upper()), ParagraphStyle(
             "co", parent=st["title"], fontSize=15, leading=19)),
@@ -361,28 +358,47 @@ def invoice_pdf(settings, client, bill, inv) -> bytes:
         Paragraph("TAX INVOICE", st["title"]),
         Spacer(1, 3 * mm),
     ]
-    inv_no = (inv or {}).get("invoice_no") or "(not yet numbered)"
-    inv_date = fmt_date((inv or {}).get("invoice_date")) or ""
     left = [
-        f"<b>From</b>", _esc(settings.get("company_name")), _esc(settings.get("company_address")),
+        "<b>From</b>", _esc(settings.get("company_name")), _esc(settings.get("company_address")),
         f"GSTIN: {_esc(settings.get('gstin'))}", f"State code: {_esc(settings.get('state_code'))}",
         f"PAN: {_esc(settings.get('pan'))}",
     ]
-    right = [
-        f"<b>Bill to</b>", _esc(client.get("bill_to_name") or client.get("name")), _esc(client.get("bill_to_line1")),
-        _esc(client.get("bill_to_line2")), _esc(client.get("bill_to_line3")),
-        f"GSTIN: {_esc(client.get('gstin'))}", f"State code: {_esc(client.get('state_code'))}",
-    ]
+    right = ["<b>Bill to</b>"] + [_esc(x) for x in bill_to if x]
     hdr = RLTable([
         [Paragraph(f"<b>Invoice no:</b> {_esc(inv_no)}", B), Paragraph(f"<b>Invoice date:</b> {inv_date}", B)],
         [Paragraph("<br/>".join(x for x in left if x), B), Paragraph("<br/>".join(x for x in right if x), B)],
-        [Paragraph(f"<b>SAC code:</b> {_esc(settings.get('sac_code'))}", B),
-         Paragraph(f"<b>PO no:</b> {_esc((inv or {}).get('po_no') or client.get('default_po') or '-')}"
-                   f"   <b>PO date:</b> {fmt_date((inv or {}).get('po_date')) or '-'}", B)],
+        [Paragraph(sac_text, B),
+         Paragraph(f"<b>PO no:</b> {_esc(po_no or '-')}   <b>PO date:</b> {fmt_date(po_date) or '-'}", B)],
     ], colWidths=[W / 2, W / 2])
     hdr.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, GRID), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                              ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
-    story += [hdr, Spacer(1, 4 * mm)]
+    return story + [hdr, Spacer(1, 4 * mm)]
+
+
+def _invoice_foot(settings, st):
+    B = st["body"]
+    bank = (f"<b>Bank details:</b> {_esc(settings.get('bank_name'))}, {_esc(settings.get('bank_branch'))}<br/>"
+            f"A/c no. {_esc(settings.get('bank_account'))}   IFSC {_esc(settings.get('bank_ifsc'))}")
+    return [Paragraph(bank, B), Spacer(1, 14 * mm),
+            Paragraph(f"For {_esc(settings.get('company_name'))}", ParagraphStyle("sg", parent=B, alignment=TA_RIGHT)),
+            Spacer(1, 12 * mm),
+            Paragraph("Authorised signatory", ParagraphStyle("sg2", parent=B, alignment=TA_RIGHT))]
+
+
+def invoice_pdf(settings, client, bill, inv) -> bytes:
+    buf = io.BytesIO()
+    doc = _doc(buf, A4, "Tax invoice")
+    st = _styles(9)
+    W = doc.width
+    B, L, R = st["body"], st["label"], st["right"]
+    inv = inv or {}
+    bill_to = [client.get("bill_to_name") or client.get("name"), client.get("bill_to_line1"),
+               client.get("bill_to_line2"), client.get("bill_to_line3"),
+               f"GSTIN: {client.get('gstin') or ''}", f"State code: {client.get('state_code') or ''}"]
+    story = _invoice_top(settings, st, W, inv.get("invoice_no") or "(not yet numbered)",
+                         fmt_date(inv.get("invoice_date")) or "", bill_to,
+                         f"<b>SAC code:</b> {_esc(settings.get('sac_code'))}",
+                         inv.get("po_no") or client.get("default_po"), inv.get("po_date"))
 
     def m(v, d=0):
         return Paragraph(inr(v, d), R)
@@ -415,13 +431,63 @@ def invoice_pdf(settings, client, bill, inv) -> bytes:
                             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 3),
                             ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
     story += [lt, Spacer(1, 5 * mm)]
-    bank = (f"<b>Bank details:</b> {_esc(settings.get('bank_name'))}, {_esc(settings.get('bank_branch'))}<br/>"
-            f"A/c no. {_esc(settings.get('bank_account'))}   IFSC {_esc(settings.get('bank_ifsc'))}")
-    story.append(Paragraph(bank, B))
-    story.append(Spacer(1, 14 * mm))
-    story.append(Paragraph(f"For {_esc(settings.get('company_name'))}", ParagraphStyle("sg", parent=B, alignment=TA_RIGHT)))
-    story.append(Spacer(1, 12 * mm))
-    story.append(Paragraph("Authorised signatory", ParagraphStyle("sg2", parent=B, alignment=TA_RIGHT)))
+    story += _invoice_foot(settings, st)
+    doc.build(story)
+    return buf.getvalue()
+
+
+def other_bill_pdf(settings, bill, lines, t) -> bytes:
+    """Tax invoice for a bill made by hand: one row per line, then GST and the total."""
+    buf = io.BytesIO()
+    doc = _doc(buf, A4, "Tax invoice")
+    st = _styles(9)
+    W = doc.width
+    B, R = st["body"], st["right"]
+    addr = [x.strip() for x in (bill.get("bill_to_address") or "").splitlines() if x.strip()]
+    bill_to = [bill.get("bill_to_name"), *addr,
+               f"GSTIN: {bill.get('bill_to_gstin')}" if bill.get("bill_to_gstin") else "",
+               f"State code: {t['state_code']}" if t.get("state_code") else ""]
+    sacs = sorted({ln.get("sac") or settings.get("sac_code") or "" for ln in lines} - {""})
+    story = _invoice_top(settings, st, W, bill.get("invoice_no") or "(not yet numbered)",
+                         fmt_date(bill.get("invoice_date")) or "", bill_to,
+                         f"<b>SAC code:</b> {_esc(', '.join(sacs) or '-')}", bill.get("po_no"), bill.get("po_date"))
+
+    def m(v, d=2):
+        return Paragraph(inr(v, d), R)
+
+    rows = [[Paragraph(f"<b>{h}</b>", R if i >= 3 else B) for i, h in
+             enumerate(["Sr", "Description of goods / services", "SAC", "Qty", "Rate (Rs)", "Amount (Rs)"])]]
+    for i, ln in enumerate(lines, 1):
+        qty = "" if ln.get("qty") is None else f"{ln['qty']:g} {ln.get('unit') or ''}".strip()
+        rows.append([Paragraph(str(i), B), Paragraph(_esc(ln["description"]), B),
+                     Paragraph(_esc(ln.get("sac") or settings.get("sac_code") or ""), B), Paragraph(_esc(qty), R),
+                     m(ln["rate"]) if ln.get("rate") is not None else "", m(ln["amount"])])
+    n_items = len(rows)
+    half = f"{t['gst_rate'] * 50:g}%"
+    tail = [["", Paragraph("<b>Total amount before tax</b>", B), "", "", "", Paragraph(f"<b>{inr(t['taxable'], 2)}</b>", R)]]
+    if t["same_state"]:
+        tail += [["", Paragraph(f"Add: CGST @ {half}", B), "", "", "", m(t["cgst"])],
+                 ["", Paragraph(f"Add: SGST @ {half}", B), "", "", "", m(t["sgst"])]]
+    else:
+        tail += [["", Paragraph(f"Add: IGST @ {t['gst_rate'] * 100:g}%", B), "", "", "", m(t["igst"])]]
+    if t["round_off"]:
+        tail.append(["", Paragraph("Round off", B), "", "", "", m(t["round_off"])])
+    tail += [["", Paragraph("<b>Total amount after tax</b>", B), "", "", "", Paragraph(f"<b>{inr(t['total'])}</b>", R)],
+             [Paragraph(f"<b>In words:</b> {_esc(rupees_in_words(t['total']))}", B), "", "", "", "", ""]]
+    rows += tail
+    last = len(rows) - 1
+    lt = RLTable(rows, colWidths=[W * 0.06, W * 0.44, W * 0.11, W * 0.11, W * 0.12, W * 0.16], repeatRows=1)
+    style = [("GRID", (0, 0), (-1, -1), 0.4, GRID), ("BACKGROUND", (0, 0), (-1, 0), HEAD),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 3),
+             ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("BACKGROUND", (0, last - 1), (-1, last - 1), BAND),
+             ("SPAN", (0, last), (-1, last))]
+    for r in range(n_items, last):
+        style.append(("SPAN", (1, r), (4, r)))
+    lt.setStyle(TableStyle(style))
+    story += [lt, Spacer(1, 4 * mm)]
+    if bill.get("notes"):
+        story += [Paragraph(f"<b>Notes:</b> {_esc(bill['notes']).replace(chr(10), '<br/>')}", B), Spacer(1, 4 * mm)]
+    story += _invoice_foot(settings, st)
     doc.build(story)
     return buf.getvalue()
 

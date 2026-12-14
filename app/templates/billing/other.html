@@ -1,0 +1,99 @@
+{% extends 'base.html' %}{% block title %}{{ bill.invoice_no or ('Bill' if bill.id else 'New bill') }}{% endblock %}
+{% block content %}
+{% set ro = not can('operator') %}
+<div class="crumb"><a href="{{ url_for('billing.index') }}">{{ icon('arrow-left', 14) }} Billing</a></div>
+<div class="page-head">
+  <div><h1>{% if bill.id %}{{ 'Bill ' ~ bill.invoice_no if bill.invoice_no else 'Draft bill' }}{% else %}New bill{% endif %}</h1>
+    <div class="sub">A bill made by hand, for anything not billed through payroll. It uses the same invoice number series.</div></div>
+  {% if bill.id %}<div class="actions">
+    <a class="btn primary" href="{{ url_for('billing.other_pdf', bid=bill.id) }}" target="_blank">{{ icon('printer', 16) }} Invoice PDF</a>
+    {% if not bill.invoice_no and can('operator') %}
+    <form method="post" action="{{ url_for('billing.other_delete', bid=bill.id) }}" data-confirm="Delete this draft bill?">
+      <button class="btn danger">{{ icon('trash', 16) }} Delete draft</button></form>{% endif %}
+  </div>{% endif %}
+</div>
+
+{% if problems %}<div class="note err" style="margin-bottom:14px"><b>Please fix</b><ul class="problems">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" id="obill" data-our-state="{{ our_state }}">
+<fieldset {{ 'disabled' if ro }} style="border:0;padding:0;margin:0;min-width:0">
+<div class="split">
+  <div class="card"><h2>Bill to</h2>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field wide"><label for="cl">Client</label>
+        <select id="cl" name="client_id" data-clients='{{ clients|tojson }}'>
+          <option value="">Someone else (type the details below)</option>
+          {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == bill.client_id }}>{{ c.name }}</option>{% endfor %}
+        </select><div class="hint">Choosing a client fills in their billing details. You can still change them.</div></div>
+      <div class="field wide"><label for="bn">Name</label><input id="bn" type="text" name="bill_to_name" value="{{ bill.bill_to_name or '' }}" required></div>
+      <div class="field wide"><label for="ba">Address</label><textarea id="ba" name="bill_to_address" rows="3">{{ bill.bill_to_address or '' }}</textarea></div>
+      <div class="field"><label for="bg">GSTIN</label><input id="bg" type="text" name="bill_to_gstin" value="{{ bill.bill_to_gstin or '' }}" maxlength="15" style="text-transform:uppercase" placeholder="Leave blank if not registered"></div>
+      <div class="field"><label for="bs">State code</label><input id="bs" type="text" name="bill_to_state_code" value="{{ bill.bill_to_state_code or '' }}" inputmode="numeric" maxlength="2" placeholder="From the GSTIN">
+        <div class="hint" id="taxkind"></div></div>
+    </div>
+  </div>
+  <div class="card"><h2>Invoice</h2>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field"><label for="no">Invoice no.</label><input id="no" type="text" name="invoice_no" value="{{ bill.invoice_no or '' }}" placeholder="{{ suggest }}">
+        {% if not bill.invoice_no %}<div class="hint">Next number: <a href="#" data-fill="#no" data-value="{{ suggest }}">{{ suggest }}</a>. Leave blank to keep it as a draft.</div>{% endif %}</div>
+      <div class="field"><label for="dt">Invoice date</label><input id="dt" type="date" name="invoice_date" value="{{ bill.invoice_date or '' }}"></div>
+      <div class="field"><label>PO no.</label><input type="text" name="po_no" value="{{ bill.po_no or '' }}"></div>
+      <div class="field"><label>PO date</label><input type="date" name="po_date" value="{{ bill.po_date or '' }}"></div>
+      <div class="field"><label for="gr">GST rate</label><select id="gr" name="gst_rate">
+        {% for r in gst_rates %}<option value="{{ r }}" {{ 'selected' if (bill.gst_rate if bill.gst_rate is not none else 0.18) == r }}>{{ (r * 100)|round|int }}%{{ ' (exempt / nil)' if r == 0 }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Status</label><select name="status">{% for s in statuses %}<option {{ 'selected' if s == (bill.status or 'Draft') }}>{{ s }}</option>{% endfor %}</select></div>
+    </div>
+  </div>
+</div>
+
+<div class="card flush" style="margin-top:16px">
+  <div class="card-head"><h2>Items</h2><span class="muted small">Amount = quantity × rate. Or leave those blank and type the amount.</span></div>
+  <div class="table-wrap"><table class="data bill-lines" id="blines">
+    <thead><tr><th style="width:36px">#</th><th>Description</th><th style="width:110px">SAC</th><th style="width:90px" class="num">Qty</th><th style="width:90px">Unit</th><th style="width:120px" class="num">Rate (₹)</th><th style="width:140px" class="num">Amount (₹)</th><th style="width:44px"></th></tr></thead>
+    <tbody>
+    {% set rows = lines if lines else [dict(description=none, sac=none, qty=none, unit=none, rate=none, amount=none)] %}
+    {% for ln in rows %}
+    <tr>
+      <td class="muted n"></td>
+      <td><input type="text" name="l_desc" value="{{ ln.description or '' }}" placeholder="e.g. Recruitment fee for 5 workers"></td>
+      <td><input type="text" name="l_sac" value="{{ ln.sac or '' }}" placeholder="{{ default_sac }}"></td>
+      <td><input type="text" name="l_qty" class="num" inputmode="decimal" value="{{ '%g'|format(ln.qty) if ln.qty is not none else '' }}"></td>
+      <td><input type="text" name="l_unit" value="{{ ln.unit or '' }}" placeholder="Nos"></td>
+      <td><input type="text" name="l_rate" class="num" inputmode="decimal" value="{{ '%.2f'|format(ln.rate) if ln.rate is not none else '' }}"></td>
+      <td><input type="text" name="l_amount" class="num" inputmode="decimal" value="{{ '%.2f'|format(ln.amount) if ln.amount is not none else '' }}"></td>
+      <td><button type="button" class="btn sm ghost" data-remove-line title="Remove this line">{{ icon('trash', 14) }}</button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="card-body bill-foot">
+    <button type="button" class="btn sm" id="addline">{{ icon('plus', 14) }} Add line</button>
+    <table class="kv bill-totals">
+      <tr><th>Total before tax</th><td class="num" id="t-taxable">{{ t.taxable|inr(2) }}</td></tr>
+      <tr class="t-intra"><th>CGST</th><td class="num" id="t-cgst">{{ t.cgst|inr(2) }}</td></tr>
+      <tr class="t-intra"><th>SGST</th><td class="num" id="t-sgst">{{ t.sgst|inr(2) }}</td></tr>
+      <tr class="t-inter"><th>IGST</th><td class="num" id="t-igst">{{ t.igst|inr(2) }}</td></tr>
+      <tr><th><b>Invoice total (rounded)</b></th><td class="num" style="font-size:18px"><b>₹<span id="t-total">{{ t.total|inr }}</span></b></td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="split" style="margin-top:16px">
+  <div class="card"><h2>Notes on the invoice</h2>
+    <div class="field"><textarea name="notes" rows="4" placeholder="Optional: printed under the items, e.g. the period or the work done">{{ bill.notes or '' }}</textarea></div></div>
+  <div class="card"><h2>Payment</h2>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field"><label>TDS / other deduction by client</label><input type="text" name="tds" value="{{ bill.tds|inr if bill.tds else '' }}"></div>
+      <div class="field"><label>Payment date</label><input type="date" name="payment_date" value="{{ bill.payment_date or '' }}"></div>
+      <div class="field"><label>Amount received</label><input type="text" name="amount_received" value="{{ bill.amount_received|inr if bill.amount_received else '' }}"></div>
+    </div>
+    {% if bill.invoice_no %}<table class="kv" style="margin-top:14px">
+      <tr><th>Net receivable (total − TDS)</th><td class="num">{{ (t.total - (bill.tds or 0))|inr }}</td></tr>
+      <tr><th>Outstanding</th><td class="num"><b>{{ (t.total - (bill.tds or 0) - (bill.amount_received or 0))|inr }}</b></td></tr></table>{% endif %}
+  </div>
+</div>
+</fieldset>
+{% if not ro %}<div class="form-actions" style="margin-top:16px"><button class="btn primary">{{ icon('check', 16) }} Save bill</button>
+  <a class="btn ghost" href="{{ url_for('billing.index') }}">Cancel</a></div>{% endif %}
+</form>
+{% endblock %}

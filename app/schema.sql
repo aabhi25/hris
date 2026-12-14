@@ -278,3 +278,38 @@ CREATE TABLE IF NOT EXISTS worker_requests (
     resolved_at TEXT,
     resolved_by TEXT
 );
+
+-- Bills made by hand (not from payroll): one-off services, fees, supplies. Numbered in the same
+-- series as the payroll invoices.
+CREATE TABLE IF NOT EXISTS other_bills (
+    id                 INTEGER PRIMARY KEY,
+    client_id          INTEGER REFERENCES clients(id),   -- optional: the bill-to details are copied below
+    bill_to_name       TEXT NOT NULL,
+    bill_to_address    TEXT,
+    bill_to_gstin      TEXT,
+    bill_to_state_code TEXT,
+    invoice_no         TEXT,
+    invoice_date       TEXT,
+    po_no              TEXT,
+    po_date            TEXT,
+    gst_rate           REAL NOT NULL DEFAULT 0.18,
+    notes              TEXT,
+    tds                REAL DEFAULT 0,
+    payment_date       TEXT,
+    amount_received    REAL DEFAULT 0,
+    status             TEXT NOT NULL DEFAULT 'Draft',
+    created_at         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    created_by         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS other_bill_lines (
+    id          INTEGER PRIMARY KEY,
+    bill_id     INTEGER NOT NULL REFERENCES other_bills(id) ON DELETE CASCADE,
+    sort        INTEGER NOT NULL DEFAULT 0,
+    description TEXT NOT NULL,
+    sac         TEXT,
+    qty         REAL,
+    unit        TEXT,
+    rate        REAL,
+    amount      REAL NOT NULL
+);

@@ -312,4 +312,88 @@
       });
     });
   });
+  // "Next number" links: <a data-fill="#input" data-value="...">
+  document.querySelectorAll("a[data-fill]").forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      e.preventDefault();
+      var t = document.querySelector(a.getAttribute("data-fill"));
+      if (t) { t.value = a.getAttribute("data-value"); t.dispatchEvent(new Event("input", { bubbles: true })); }
+    });
+  });
+
+  // Bill made by hand: client details, line items, live totals.
+  var ob = document.getElementById("obill");
+  if (ob) {
+    var tbody = ob.querySelector("#blines tbody"), ourState = (ob.getAttribute("data-our-state") || "").replace(/^0+/, "");
+    var sel = ob.querySelector("#cl"), clients = {};
+    try { JSON.parse(sel.getAttribute("data-clients") || "[]").forEach(function (c) { clients[c.id] = c; }); } catch (e) { /* none */ }
+    function n(v) { v = String(v || "").replace(/[,₹\s]/g, ""); return v === "" || isNaN(+v) ? null : +v; }
+    function r2(x) { return Math.round((x + (x >= 0 ? 1 : -1) * 1e-9) * 100) / 100; }
+    function money(x, d) {
+      return x.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+    }
+    function theirState() {
+      var s = (ob.querySelector("#bs").value || "").trim().replace(/^0+/, "");
+      var g = (ob.querySelector("#bg").value || "").trim();
+      if (!s && /^\d{2}/.test(g)) s = g.slice(0, 2).replace(/^0+/, "");
+      return s;
+    }
+    function recalc() {
+      var taxable = 0;
+      tbody.querySelectorAll("tr").forEach(function (tr, i) {
+        tr.querySelector(".n").textContent = i + 1;
+        var q = n(tr.querySelector("[name=l_qty]").value), r = n(tr.querySelector("[name=l_rate]").value);
+        var amt = tr.querySelector("[name=l_amount]");
+        if (q !== null && r !== null) { amt.value = r2(q * r).toFixed(2); amt.readOnly = true; } else { amt.readOnly = false; }
+        taxable += n(amt.value) || 0;
+      });
+      taxable = r2(taxable);
+      var rate = n(ob.querySelector("#gr").value) || 0, st = theirState(), intra = !st || st === ourState;
+      var cgst = intra ? r2(taxable * rate / 2) : 0, igst = intra ? 0 : r2(taxable * rate);
+      var total = Math.round(taxable + 2 * cgst + igst);
+      ob.querySelector("#t-taxable").textContent = money(taxable, 2);
+      ob.querySelector("#t-cgst").textContent = money(cgst, 2);
+      ob.querySelector("#t-sgst").textContent = money(cgst, 2);
+      ob.querySelector("#t-igst").textContent = money(igst, 2);
+      ob.querySelector("#t-total").textContent = money(total, 0);
+      ob.querySelectorAll(".t-intra").forEach(function (r) { r.style.display = intra ? "" : "none"; });
+      ob.querySelectorAll(".t-inter").forEach(function (r) { r.style.display = intra ? "none" : ""; });
+      ob.querySelector("#taxkind").textContent = !st ? "No state given: CGST + SGST (within the state)."
+        : intra ? "Same state as yours: CGST + SGST." : "Other state: IGST.";
+    }
+    function blankRow() {
+      var tr = tbody.querySelector("tr").cloneNode(true);
+      tr.querySelectorAll("input").forEach(function (i) { i.value = ""; i.readOnly = false; });
+      return tr;
+    }
+    ob.querySelector("#addline").addEventListener("click", function () {
+      var tr = blankRow(); tbody.appendChild(tr); tr.querySelector("[name=l_desc]").focus(); recalc();
+    });
+    tbody.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-remove-line]");
+      if (!b) return;
+      var tr = b.closest("tr");
+      if (tbody.querySelectorAll("tr").length > 1) tr.remove();
+      else tr.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+      recalc();
+    });
+    ob.querySelector("#bg").addEventListener("input", function () {
+      var g = this.value.trim();
+      if (/^\d{2}/.test(g)) ob.querySelector("#bs").value = g.slice(0, 2);   // GSTIN starts with the state code
+    });
+    ob.addEventListener("input", recalc);
+    ob.addEventListener("change", recalc);
+    sel.addEventListener("change", function () {
+      var c = clients[sel.value];
+      if (!c) return;
+      ob.querySelector("#bn").value = c.bill_to_name || c.name || "";
+      ob.querySelector("#ba").value = [c.bill_to_line1, c.bill_to_line2, c.bill_to_line3].filter(Boolean).join("\n");
+      ob.querySelector("#bg").value = c.gstin || "";
+      ob.querySelector("#bs").value = c.state_code == null ? "" : String(c.state_code);
+      var po = ob.querySelector("[name=po_no]");
+      if (!po.value && c.default_po) po.value = c.default_po;
+      recalc();
+    });
+    recalc();
+  }
 })();

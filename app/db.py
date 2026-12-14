@@ -98,6 +98,11 @@ def migrate(con) -> None:
         # v6: worker sign-in (worker_logins, worker_requests); the tables come from the schema.
         con.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
         con.commit()
+        version = 6
+    if version < 7:
+        # v7: bills made by hand (other_bills, other_bill_lines); the tables come from the schema.
+        con.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+        con.commit()
 
 
 def _migrate_v2(con) -> None:

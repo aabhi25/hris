@@ -19,7 +19,7 @@ uses it in a browser from any computer or phone.
 | Clients | Principal employers, billing terms, GST state |
 | Monthly work | Import the client's attendance and OT sheets (upload or paste, with a preview), advances and deductions, the payroll run with checks, month locking |
 | Reports | Form XVII register of wages, muster roll, OT, advances and fines registers, workmen register, wage slips, bank advice, EPFO ECR text file, ESIC upload, employment card, service certificate. Each is available as PDF and Excel. |
-| Billing | Invoice per client per month (PDF), invoice numbers, PO, TDS, payments, outstanding amounts, GST summary |
+| Billing | Invoice per client per month (PDF), invoice numbers, PO, TDS, payments, outstanding amounts, GST summary. **New bill**: a bill made by hand for anything outside payroll (fees, supplies, one-off services) with any number of lines, CGST + SGST or IGST from the state code, its own PDF; same invoice number series, counted in the GST summary |
 | Admin | Company settings, dated statutory rates, users and roles, daily backups with download and restore, full change log |
 
 The pay calculation is the workbook's calculation, unchanged. `tests/test_workbook_match.py`

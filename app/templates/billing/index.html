@@ -1,7 +1,8 @@
 {% extends 'base.html' %}{% block title %}Billing{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Billing · FY {{ fy }}</h1><div class="sub">Invoice amounts come straight from the payroll. Enter the invoice number, date and payments on each month.</div></div>
-<div class="actions"><a class="btn" href="{{ url_for('billing.gst') }}">GST summary</a></div></div>
+<div class="page-head"><div><h1>Billing · FY {{ fy }}</h1><div class="sub">Payroll invoice amounts come straight from the payroll. For anything else, make a bill by hand: New bill.</div></div>
+<div class="actions"><a class="btn" href="{{ url_for('billing.gst') }}">GST summary</a>
+{% if can('operator') %}<a class="btn primary" href="{{ url_for('billing.other_new') }}">{{ icon('plus', 16) }} New bill</a>{% endif %}</div></div>
 {% for c, months in sections %}
 <div class="card flush">
   <div class="card-head"><h2>{{ c.name }}</h2><span class="muted small">{{ c.code }} · GSTIN {{ c.gstin or '-' }}</span></div>
@@ -17,4 +18,16 @@
   {% else %}<tr><td colspan="12" class="empty">No payroll this year yet.</td></tr>{% endfor %}</tbody></table></div>
 </div>
 {% endfor %}
+<div class="card flush">
+  <div class="card-head"><h2>Other bills · FY {{ fy }}</h2><span class="muted small">Made by hand, not from payroll. Same invoice number series.</span></div>
+  <div class="table-wrap"><table class="data">
+  <thead><tr><th>Invoice no.</th><th>Date</th><th>Bill to</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Invoice total</th><th>Status</th><th class="num">Received</th><th class="num">Outstanding</th><th></th></tr></thead>
+  <tbody>{% for b in others %}<tr data-href="{{ url_for('billing.other_edit', bid=b.id) }}">
+    <td class="code">{{ b.invoice_no or '' }}{% if not b.invoice_no %}<span class="badge grey">Draft</span>{% endif %}</td><td class="nowrap">{{ b.invoice_date|date }}</td>
+    <td>{{ b.bill_to_name }}</td><td class="num">{{ b.t.taxable|inr }}</td><td class="num">{{ b.t.gst|inr }}</td><td class="num"><b>{{ b.t.total|inr }}</b></td>
+    <td><span class="badge {{ {'Paid':'ok','Part Paid':'warn','Sent':'info','Cancelled':'grey'}.get(b.status, 'grey') }}">{{ b.status }}</span></td>
+    <td class="num">{{ b.amount_received|inr if b.amount_received else '' }}</td><td class="num">{{ b.outstanding|inr if b.outstanding is not none else '' }}</td>
+    <td><a class="btn sm" href="{{ url_for('billing.other_pdf', bid=b.id) }}" target="_blank">PDF</a></td></tr>
+  {% else %}<tr><td colspan="10" class="empty">No other bills this year.{% if can('operator') %} <a href="{{ url_for('billing.other_new') }}">Make one</a>.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+</div>
 {% endblock %}

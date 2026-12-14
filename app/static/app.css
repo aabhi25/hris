@@ -622,3 +622,13 @@ body.portal.p-auth { padding: 0; display: grid; place-items: start center; backg
   .ph-facts div:nth-child(-n+2) { border-top: 0; }
   .ph-facts div:nth-child(even) { border-left: 1px solid var(--line) !important; }
 }
+
+/* Bill made by hand */
+.bill-lines { min-width: 860px; }
+.bill-lines td { padding-top: 6px; padding-bottom: 6px; vertical-align: middle; }
+.bill-lines input { height: 36px; padding: 0 10px; font-size: 13.5px; }
+.bill-lines input.num { text-align: right; }
+.bill-lines input[readonly] { background: var(--surface-2); color: var(--ink-2); }
+.bill-foot { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap;
+  border-top: 1px solid var(--line); }
+table.kv.bill-totals { width: min(380px, 100%); }
