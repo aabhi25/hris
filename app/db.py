@@ -42,6 +42,10 @@ DEFAULT_SETTINGS = {
     "id_card_label": "CONTRACT EMPLOYEE",
     "id_card_return_to": "",
     "portal_exit_days": "90",
+    "bonus_rate": "8.33",
+    "bonus_min_days": "30",
+    "bonus_advice_place": "",
+    "bonus_advice_type": "10",
 }
 
 DEFAULT_RATES = dict(
@@ -102,6 +106,11 @@ def migrate(con) -> None:
     if version < 7:
         # v7: bills made by hand (other_bills, other_bill_lines); the tables come from the schema.
         con.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+        con.commit()
+        version = 7
+    if version < 8:
+        # v8: bonus registers, bank advices and payments; the tables come from the schema.
+        con.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
         con.commit()
 
 

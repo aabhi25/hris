@@ -226,6 +226,10 @@
     function count() {
       var boxes = shown(), n = boxes.filter(function (c) { return c.checked; }).length;
       form.querySelectorAll('[data-count="' + name + '"]').forEach(function (s) { s.textContent = n; });
+      var sum = boxes.reduce(function (t, c) { return t + (c.checked ? parseFloat(c.getAttribute("data-amount") || 0) : 0); }, 0);
+      form.querySelectorAll('[data-sum="' + name + '"]').forEach(function (s) {
+        s.textContent = sum.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+      });
       form.querySelectorAll("button:not([type=button])").forEach(function (b) { b.disabled = n === 0; });
       all.checked = n > 0 && n === boxes.length;
       all.indeterminate = n > 0 && n < boxes.length;
@@ -395,5 +399,28 @@
       recalc();
     });
     recalc();
+  }
+  // Show parts of a form for the chosen radio: <div data-when="value"> next to <input type=radio name=source>.
+  document.querySelectorAll("form").forEach(function (form) {
+    var parts = form.querySelectorAll("[data-when]"), radios = form.querySelectorAll("input[type=radio][name=source]");
+    if (!parts.length || !radios.length) return;
+    function sync() {
+      var v = (form.querySelector("input[type=radio][name=source]:checked") || {}).value;
+      parts.forEach(function (p) { p.style.display = p.getAttribute("data-when") === v ? "" : "none"; });
+    }
+    radios.forEach(function (r) { r.addEventListener("change", sync); });
+    sync();
+  });
+
+  // Bonus register: show or hide the monthly day columns (remembered).
+  var sm = document.getElementById("showmonths"), bt = document.getElementById("bt");
+  if (sm && bt) {
+    try { if (localStorage.getItem("bonusMonths") === "0") sm.checked = false; } catch (e) { /* no storage */ }
+    function syncMonths() {
+      bt.classList.toggle("months-on", sm.checked);
+      try { localStorage.setItem("bonusMonths", sm.checked ? "1" : "0"); } catch (e) { /* no storage */ }
+    }
+    sm.addEventListener("change", syncMonths);
+    syncMonths();
   }
 })();

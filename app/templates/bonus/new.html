@@ -1,0 +1,35 @@
+{% extends 'base.html' %}{% block title %}New bonus register{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{{ url_for('bonus.index') }}">{{ icon('arrow-left', 14) }} Bonus</a></div>
+<div class="page-head"><div><h1>New bonus register</h1>
+  <div class="sub">Read your bonus sheet as it is, or start from the days in the app's payroll.</div></div></div>
+{% if problems %}<div class="note err" style="margin-bottom:14px"><b>Please fix</b><ul class="problems">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:760px" id="bnew">
+  <h2>Where the days come from</h2>
+  <div class="choice-list">
+    <label class="choice"><input type="radio" name="source" value="excel" {{ 'checked' if form.source == 'excel' }}>
+      <span><b>Read my bonus sheet (Excel)</b><small>Same layout as your sheet: Employee's Code, Name, Father Name, Designation, Department, Rate, and a Days column for each month. Every bonus sheet in the file becomes a register (e.g. "ASS Bonus" → ASS). Amounts already entered under <i>Paid On</i> are brought in as payments, so those workers are not paid twice.</small></span></label>
+    <label class="choice"><input type="radio" name="source" value="payroll" {{ 'checked' if form.source == 'payroll' }}>
+      <span><b>Take the days from the payroll</b><small>Every worker with attendance in the app for the year, with their paid days for each month and their basic rate. Months the app has no payroll for are left at 0 for you to fill in.</small></span></label>
+    <label class="choice"><input type="radio" name="source" value="blank" {{ 'checked' if form.source == 'blank' }}>
+      <span><b>Start empty</b><small>Add workers one by one.</small></span></label>
+  </div>
+  <div class="field" data-when="excel" style="margin-top:14px"><label>Bonus sheet</label><input type="file" name="file" accept=".xlsx,.xlsm"></div>
+  <h2 style="margin-top:22px">Register</h2>
+  <div class="form-grid" style="grid-template-columns:1fr 1fr">
+    <div class="field"><label>Name</label><input type="text" name="name" value="{{ form.name }}" placeholder="e.g. ASS, Site B">
+      <div class="hint" data-when="excel">Leave blank to use the sheet names.</div></div>
+    <div class="field"><label>Accounting year</label><select name="fy">{% for y in fys %}<option value="{{ y }}" {{ 'selected' if y == form.fy }}>FY {{ y|fy }}</option>{% endfor %}</select>
+      <div class="hint" data-when="excel">From the sheet's month headings when it has them.</div></div>
+    <div class="field"><label>Company</label><select name="client_id"><option value="">Not tied to one company</option>
+      {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == form.client_id }}>{{ c.name }}</option>{% endfor %}</select>
+      <div class="hint">Taking days from the payroll uses only this company's attendance.</div></div>
+    <div class="field"><label>Bonus %</label><input type="text" name="bonus_rate" inputmode="decimal" value="{{ '%g'|format(form.bonus_rate * 100) }}">
+      <div class="hint">8.33 (minimum) to 20 (maximum).</div></div>
+    <div class="field"><label>Days needed to be eligible</label><input type="text" name="min_days" inputmode="decimal" value="{{ '%g'|format(form.min_days) }}">
+      <div class="hint">Days worked in the year. The Bonus Act needs 30.</div></div>
+  </div>
+  <div class="form-actions" style="margin-top:18px"><button class="btn primary">{{ icon('check', 16) }} Make register</button>
+    <a class="btn ghost" href="{{ url_for('bonus.index') }}">Cancel</a></div>
+</form>
+{% endblock %}

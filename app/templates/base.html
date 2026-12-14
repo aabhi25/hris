@@ -27,6 +27,7 @@
       <a href="{{ url_for('payrun.index') }}" class="{{ 'on' if ep.startswith('payrun.') }}">{{ icon('calc') }} Payroll</a>
       <a href="{{ url_for('reports.index') }}" class="{{ 'on' if ep.startswith('reports.') or ep.startswith('registrations.') }}">{{ icon('file') }} Reports</a>
       <a href="{{ url_for('billing.index') }}" class="{{ 'on' if ep.startswith('billing.') }}">{{ icon('receipt') }} Billing</a>
+      <a href="{{ url_for('bonus.index') }}" class="{{ 'on' if ep.startswith('bonus.') }}">{{ icon('gift') }} Bonus</a>
       {% if can('admin') %}
       <div class="nav-label">Admin</div>
       <a href="{{ url_for('admin.settings') }}" class="{{ 'on' if ep in ('admin.settings','admin.rates','admin.lists','admin.import_workbook','admin.import_done') }}">{{ icon('settings') }} Settings</a>

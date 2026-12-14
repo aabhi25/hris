@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block title %}Bonus{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Bonus</h1>
+  <div class="sub">One register per year and group, worked out like your bonus sheet: wages = rate ÷ 26 × days, bonus = wages × 8.33%. Bank advices take only workers still to be paid.</div></div>
+  {% if can('operator') %}<div class="actions"><a class="btn primary" href="{{ url_for('bonus.new') }}">{{ icon('plus', 16) }} New register</a></div>{% endif %}
+</div>
+<div class="card flush"><div class="table-wrap"><table class="data">
+  <thead><tr><th>Register</th><th>Year</th><th>Company</th><th class="num">Eligible</th><th class="num">Total bonus</th><th class="num">Paid</th><th class="num">Pending</th><th>Status</th></tr></thead>
+  <tbody>{% for r in regs %}<tr data-href="{{ url_for('bonus.register', rid=r.id) }}">
+    <td><b>{{ r.name }}</b></td><td class="nowrap">FY {{ r.fy|fy }}</td>
+    <td>{{ r.client_name or '' }}</td><td class="num">{{ r.s.eligible }}</td><td class="num">{{ r.s.due|inr }}</td>
+    <td class="num">{{ r.s.paid|inr }}<div class="muted small">{{ r.s.paid_n }} workers</div></td>
+    <td class="num"><b>{{ r.s.pending|inr }}</b><div class="muted small">{{ r.s.pending_n }} workers</div></td>
+    <td>{% if r.open_advices %}<span class="badge info">{{ r.open_advices }} advice{{ 's' if r.open_advices > 1 }} at the bank</span>{% endif %}
+      {% if r.s.excess_n %}<span class="badge err">{{ r.s.excess_n }} overpaid</span>{% endif %}
+      {% if not r.s.pending_n and not r.open_advices and r.s.eligible %}<span class="badge ok">All paid</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="empty">No bonus registers yet.{% if can('operator') %} <a href="{{ url_for('bonus.new') }}">Make the first one</a>: read your bonus sheet, or take the days from the payroll.{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

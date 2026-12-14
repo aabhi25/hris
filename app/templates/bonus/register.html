@@ -1,0 +1,165 @@
+{% extends 'base.html' %}{% block title %}Bonus {{ reg.name }} FY {{ fy }}{% endblock %}
+{% block content %}
+{% set badge = {'Paid':'ok','Pending':'warn','Part paid':'warn','In advice':'info','Not eligible':'grey'} %}
+<div class="crumb"><a href="{{ url_for('bonus.index') }}">{{ icon('arrow-left', 14) }} Bonus</a></div>
+<div class="page-head">
+  <div><h1>Bonus · {{ reg.name }} · FY {{ fy }}</h1>
+    <div class="sub">{{ reg.client_name or 'All companies' }} · bonus {{ reg.bonus_rate|pct }} of wages (rate ÷ 26 × days) · eligible from {{ reg.min_days|days }} days in the year</div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('bonus.register_xlsx', rid=reg.id) }}">{{ icon('download', 16) }} Bonus sheet (Excel)</a>
+    {% if can('operator') and s.pending_n %}<a class="btn primary" href="?tab=advice">{{ icon('file', 16) }} Make bank advice</a>{% endif %}</div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="k">Eligible workers</div><div class="v">{{ s.eligible }}{% if s.not_eligible %} <small>+ {{ s.not_eligible }} not eligible</small>{% endif %}</div></div>
+  <div class="kpi"><div class="k">Total bonus</div><div class="v"><small>₹</small>{{ s.due|inr }}</div></div>
+  <div class="kpi"><div class="k">Paid · {{ s.paid_n }} workers</div><div class="v" style="color:var(--ok)"><small>₹</small>{{ s.paid|inr }}</div></div>
+  <div class="kpi"><div class="k">At the bank · {{ s.in_advice_n }} workers</div><div class="v"><small>₹</small>{{ s.in_advice|inr }}</div></div>
+  <div class="kpi accent"><div class="k">Still to pay · {{ s.pending_n }} workers</div><div class="v"><small>₹</small>{{ s.pending|inr }}</div></div>
+  {% if s.excess_n %}<div class="kpi"><div class="k">Paid more than the bonus · {{ s.excess_n }}</div><div class="v" style="color:var(--err)"><small>₹</small>{{ s.excess|inr }}</div></div>{% endif %}
+</div>
+
+<nav class="tabs">
+  {% for k, l in [('register','Register'),('advice','Bank advice'),('payments','Payments'),('settings','Settings')] %}
+  <a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ l }}{% if k == 'advice' and s.pending_n %} <span class="badge warn">{{ s.pending_n }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+{% if tab == 'register' %}
+<div class="filters">
+  <div class="seg">
+    <a href="?tab=register" class="{{ 'on' if not status }}">All {{ rows|length }}</a>
+    {% for st in ['Pending','Part paid','In advice','Paid','Not eligible'] %}{% if s.counts[st] %}
+    <a href="?tab=register&status={{ st|urlencode }}" class="{{ 'on' if status == st }}">{{ st }} {{ s.counts[st] }}</a>{% endif %}{% endfor %}
+    {% if s.excess_n %}<a href="?tab=register&status=Excess" class="{{ 'on' if status == 'Excess' }}">Overpaid {{ s.excess_n }}</a>{% endif %}
+  </div>
+  <input type="search" placeholder="Filter by name or code" data-filter="#bt">
+  <label class="check small"><input type="checkbox" id="showmonths" checked> Monthly days</label>
+</div>
+<div class="card flush"><div class="table-wrap tall"><table class="data bonus-sheet months-on" id="bt">
+  <thead>
+    <tr class="grp"><th colspan="7"></th><th class="m" colspan="6">Days · Apr to Sep</th><th></th><th class="m" colspan="6">Days · Oct to Mar</th><th colspan="9"></th></tr>
+    <tr><th class="num">SI</th><th>Code</th><th>Name</th><th>Father name</th><th>Designation</th><th>Department</th><th class="num">Rate</th>
+      {% for m in months[:6] %}<th class="num m">{{ m }}</th>{% endfor %}<th class="num">Total</th>
+      {% for m in months[6:] %}<th class="num m">{{ m }}</th>{% endfor %}<th class="num">Total</th>
+      <th class="num">G. total</th><th class="num">Wages</th><th class="num">Bonus {{ reg.bonus_rate|pct }}</th><th class="num">To pay</th><th>Status</th><th class="num">Paid</th><th class="num">Balance</th></tr>
+  </thead>
+  <tbody>{% for r in shown %}<tr data-href="{{ url_for('bonus.row', row_id=r.id) }}">
+    <td class="num muted">{{ r.sr or '' }}</td><td class="code">{{ r.code or '' }}</td>
+    <td class="nowrap"><b>{{ r.name }}</b></td>
+    <td class="nowrap">{{ r.father_name or '' }}</td><td class="nowrap">{{ r.designation or '' }}</td><td class="nowrap">{{ r.department or '' }}</td>
+    <td class="num">{{ r.rate|inr }}</td>
+    {% for d in r.days[:6] %}<td class="num m {{ 'zero' if not d }}">{{ d|days }}</td>{% endfor %}<td class="num sub">{{ r.h1|days }}</td>
+    {% for d in r.days[6:] %}<td class="num m {{ 'zero' if not d }}">{{ d|days }}</td>{% endfor %}<td class="num sub">{{ r.h2|days }}</td>
+    <td class="num"><b>{{ r.total_days|days }}</b></td><td class="num">{{ r.wages|inr }}</td><td class="num">{{ '%.2f'|format(r.bonus) }}</td>
+    <td class="num"><b>{{ r.due|inr }}</b></td>
+    <td class="nowrap"><span class="badge {{ badge[r.status] }}">{{ r.status }}</span>{% if r.excess %} <span class="badge err">+{{ r.excess|inr }} extra</span>{% endif %}
+      {% if r.advice %}<div class="muted small">advice {{ r.advice.pay_date|date }}</div>{% endif %}</td>
+    <td class="num">{{ r.paid|inr if r.paid else '' }}{% if r.payments %}<div class="muted small">{{ r.payments[-1].paid_on|date or 'no date' }}</div>{% endif %}</td>
+    <td class="num">{{ r.balance|inr if r.balance else '' }}</td></tr>
+  {% else %}<tr><td colspan="30" class="empty">No workers{{ ' with this status' if status }}.</td></tr>{% endfor %}</tbody>
+  {% if shown and not status %}<tfoot><tr class="grand"><td colspan="7">Total ({{ rows|length }} workers)</td>
+    {% for i in range(6) %}<td class="num m">{{ rows|sum(attribute='days.' ~ i)|days }}</td>{% endfor %}<td class="num">{{ rows|sum(attribute='h1')|days }}</td>
+    {% for i in range(6, 12) %}<td class="num m">{{ rows|sum(attribute='days.' ~ i)|days }}</td>{% endfor %}<td class="num">{{ rows|sum(attribute='h2')|days }}</td>
+    <td class="num">{{ rows|sum(attribute='total_days')|days }}</td><td class="num">{{ rows|sum(attribute='wages')|inr }}</td><td class="num">{{ '%.2f'|format(rows|sum(attribute='bonus')) }}</td>
+    <td class="num">{{ s.due|inr }}</td><td></td><td class="num">{{ rows|sum(attribute='paid')|inr }}</td><td class="num">{{ rows|sum(attribute='balance')|inr }}</td></tr></tfoot>{% endif %}
+</table></div></div>
+{% if can('operator') %}
+<form method="post" action="{{ url_for('bonus.add_row', rid=reg.id) }}" class="card inline-add">
+  <h2>Add a worker</h2>
+  <div class="field"><label>Employee code</label><input type="text" name="code" required placeholder="Client code or KJS ID"></div>
+  <div class="field"><label>Name <span class="muted">(only if not in the app)</span></label><input type="text" name="name"></div>
+  <button class="btn">{{ icon('plus', 16) }} Add</button>
+</form>
+{% endif %}
+
+{% elif tab == 'advice' %}
+{% if not can('operator') %}<div class="note">Bank advices are made by an operator or administrator.</div>
+{% else %}
+<div class="note" style="margin-bottom:16px">Only workers whose bonus is <b>still to be paid</b> are listed. Workers already paid ({{ s.counts['Paid'] }}) or already in a bank advice ({{ s.in_advice_n }}) are left out, so nobody can be paid twice. After the bank pays, open the advice and mark it paid.</div>
+{% if s.no_bank_n %}<div class="note warn" style="margin-bottom:16px">{{ s.no_bank_n }} worker{{ 's' if s.no_bank_n > 1 }} still to be paid {{ 'have' if s.no_bank_n > 1 else 'has' }} no bank account or IFSC, so cannot be ticked.
+  Paste their bank details below, open a worker to type them, or record a cheque or cash payment.</div>
+<details class="card bank-paste" {{ 'open' if s.no_bank_n == s.pending_n }}>
+  <summary><b>Add bank details from Excel</b> <span class="muted small">for workers not in the app</span></summary>
+  <form method="post" action="{{ url_for('bonus.bank_details', rid=reg.id) }}">
+    <p class="muted small">Copy three columns from Excel, <b>Employee's Code</b>, <b>Bank A/c no.</b> and <b>IFSC</b>, and paste them here. One worker per line; a heading line is skipped.</p>
+    <textarea name="text" rows="5" placeholder="690000123&#9;12345678901&#9;SBIN0001234"></textarea>
+    <div class="form-actions" style="margin-top:10px"><button class="btn">Save bank details</button></div>
+  </form>
+</details>{% endif %}
+<form method="post" action="{{ url_for('bonus.make_advice', rid=reg.id) }}" id="advform">
+<div class="card flush">
+  <div class="card-head"><h2>Still to be paid · {{ pending|length }}</h2><input type="search" placeholder="Filter by name or code" data-filter="#adv" style="max-width:240px"></div>
+  <div class="table-wrap tall"><table class="data" id="adv">
+    <thead><tr><th style="width:36px"><input type="checkbox" data-check-all="rid" aria-label="Tick all"></th><th class="num">SI</th><th>Code</th><th>Name</th><th>IFSC</th><th>Bank A/c no.</th><th class="num">G. total days</th><th class="num">Bonus</th><th class="num">Already paid</th><th class="num">Amount to pay</th></tr></thead>
+    <tbody>{% for r in pending %}<tr class="{{ 'disabled' if not r.has_bank }}">
+      <td>{% if r.has_bank %}<input type="checkbox" name="rid" value="{{ r.id }}" data-amount="{{ r.balance }}">{% endif %}</td>
+      <td class="num muted">{{ r.sr or '' }}</td><td class="code">{{ r.code or '' }}</td><td><a href="{{ url_for('bonus.row', row_id=r.id) }}"><b>{{ r.name }}</b></a></td>
+      <td class="code">{{ r.bank_ifsc or '' }}</td><td class="code">{{ r.account or '' }}{% if not r.has_bank %}<span class="badge warn">No bank details</span>{% endif %}</td>
+      <td class="num">{{ r.total_days|days }}</td><td class="num">{{ r.due|inr }}</td><td class="num">{{ r.paid|inr if r.paid else '' }}</td><td class="num"><b>{{ r.balance|inr }}</b></td></tr>
+    {% else %}<tr><td colspan="10" class="empty">Nobody is waiting to be paid. {% if s.in_advice_n %}{{ s.in_advice_n }} workers are in a bank advice not yet marked paid: see Payments.{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if pending %}<div class="card-body adv-foot">
+    <div class="field"><label>Payment date</label><input type="date" name="pay_date" value="{{ today }}" required></div>
+    <div class="field"><label>Debit account</label><input type="text" name="debit_account" value="{{ debit }}" inputmode="numeric"></div>
+    <div class="field"><label>Place</label><input type="text" name="place" value="{{ place }}"></div>
+    <div class="adv-go"><div class="muted small"><b data-count="rid">0</b> ticked · ₹<b data-sum="rid">0</b></div>
+      <button class="btn primary">{{ icon('file', 16) }} Make bank advice</button></div>
+  </div>{% endif %}
+</div>
+</form>
+{% endif %}
+
+{% elif tab == 'payments' %}
+<div class="card flush">
+  <div class="card-head"><h2>Bank advices</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Payment date</th><th class="num">Workers</th><th class="num">Amount</th><th>Status</th><th>Made by</th><th></th></tr></thead>
+    <tbody>{% for a in advices %}<tr data-href="{{ url_for('bonus.advice', aid=a.id) }}">
+      <td class="nowrap"><b>{{ a.pay_date|date }}</b></td><td class="num">{{ a.n }}</td><td class="num">{{ a.amount|inr }}</td>
+      <td>{% if a.status == 'Open' %}<span class="badge info">At the bank · not marked paid</span>{% elif a.status == 'Paid' %}<span class="badge ok">Paid {{ a.n_paid }} of {{ a.n }}</span>{% else %}<span class="badge grey">Cancelled</span>{% endif %}</td>
+      <td class="muted small">{{ a.created_by or '' }} · {{ a.created_at[:10]|date }}</td>
+      <td><a class="btn sm" href="{{ url_for('bonus.advice_xlsx', aid=a.id) }}">Excel</a></td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No bank advices made in the app yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+<div class="card flush">
+  <div class="card-head"><h2>Other payments</h2><span class="muted small">From the bonus sheet, or recorded on a worker (cheque, cash, direct transfer)</span></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Date</th><th>Code</th><th>Name</th><th class="num">Amount</th><th>Mode</th><th>Note</th></tr></thead>
+    <tbody>{% for p in other_pay %}<tr data-href="{{ url_for('bonus.row', row_id=p.row_id) }}">
+      <td class="nowrap">{{ p.paid_on|date or 'No date' }}</td><td class="code">{{ p.code or '' }}</td><td>{{ p.name }}</td>
+      <td class="num">{{ p.amount|inr }}</td><td>{{ p.mode }}</td><td class="muted small">{{ p.note or '' }}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">None.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+
+{% elif tab == 'settings' %}
+<div class="split">
+  <form method="post" action="{{ url_for('bonus.register_settings', rid=reg.id) }}" class="card">
+    <h2>Register</h2>
+    <fieldset {{ 'disabled' if not can('operator') }} style="border:0;padding:0;margin:0">
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field wide"><label>Name</label><input type="text" name="name" value="{{ reg.name }}"></div>
+      <div class="field"><label>Bonus %</label><input type="text" name="bonus_rate" value="{{ '%g'|format(reg.bonus_rate * 100) }}"><div class="hint">8.33 to 20</div></div>
+      <div class="field"><label>Days needed to be eligible</label><input type="text" name="min_days" value="{{ reg.min_days|days }}"></div>
+      <div class="field wide"><label>Notes</label><textarea name="notes" rows="2">{{ reg.notes or '' }}</textarea></div>
+    </div>
+    {% if can('operator') %}<div class="form-actions" style="margin-top:14px"><button class="btn primary">Save</button></div>{% endif %}
+    </fieldset>
+  </form>
+  <div>
+    {% if can('operator') %}
+    <div class="card"><h2>Days from the payroll</h2>
+      {% if payroll_months %}<p class="muted">The app has payroll for <b>{{ payroll_months|join(', ') }}</b> of this year{{ ' for ' ~ reg.client_name if reg.client_name }}. This replaces those months' days with the payroll's paid days and adds workers who are missing. Other months stay as they are.</p>
+      <form method="post" action="{{ url_for('bonus.refresh', rid=reg.id) }}" data-confirm="Replace the days for {{ payroll_months|join(', ') }} with the payroll's?"><button class="btn">{{ icon('history', 16) }} Update days from the payroll</button></form>
+      {% else %}<p class="muted">The app has no payroll for this year{{ ' for ' ~ reg.client_name if reg.client_name }}.</p>{% endif %}
+    </div>{% endif %}
+    {% if can('admin') %}
+    <div class="card" style="margin-top:16px"><h2>Delete register</h2>
+      <p class="muted">Removes the register with its rows and payments. Not possible once a bank advice has been made in the app.</p>
+      <form method="post" action="{{ url_for('bonus.delete', rid=reg.id) }}" data-confirm="Delete the bonus register {{ reg.name }} for FY {{ fy }}?"><button class="btn danger">{{ icon('trash', 16) }} Delete register</button></form>
+    </div>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

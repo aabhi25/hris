@@ -313,3 +313,77 @@ CREATE TABLE IF NOT EXISTS other_bill_lines (
     rate        REAL,
     amount      REAL NOT NULL
 );
+
+-- Bonus (Payment of Bonus Act): one register per financial year and group (e.g. a client's department).
+CREATE TABLE IF NOT EXISTS bonus_registers (
+    id            INTEGER PRIMARY KEY,
+    fy            INTEGER NOT NULL,              -- start year of the accounting year (2025 = 2025-26)
+    name          TEXT NOT NULL,                 -- e.g. ASS, Site B
+    client_id     INTEGER REFERENCES clients(id),
+    bonus_rate    REAL NOT NULL DEFAULT 0.0833,
+    min_days      REAL NOT NULL DEFAULT 30,      -- fewer days worked in the year: not eligible
+    notes         TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by    TEXT,
+    UNIQUE (fy, name)
+);
+
+CREATE TABLE IF NOT EXISTS bonus_rows (
+    id            INTEGER PRIMARY KEY,
+    register_id   INTEGER NOT NULL REFERENCES bonus_registers(id) ON DELETE CASCADE,
+    sr            INTEGER,
+    worker_id     INTEGER REFERENCES workers(id) ON DELETE SET NULL,
+    code          TEXT,
+    name          TEXT NOT NULL,
+    father_name   TEXT,
+    designation   TEXT,
+    department    TEXT,
+    rate          REAL NOT NULL DEFAULT 0,       -- monthly rate the bonus wages are worked out on
+    days          TEXT NOT NULL DEFAULT '[]',    -- JSON: 12 numbers, April to March
+    eligible      TEXT,                          -- NULL = by days worked; 'yes' / 'no' = set by hand
+    bank_account  TEXT,                          -- NULL = the worker's own bank details
+    ifsc          TEXT,
+    note          TEXT
+);
+
+-- A bank advice: the workers sent to the bank in one file. Open until marked paid (or cancelled).
+CREATE TABLE IF NOT EXISTS bonus_advices (
+    id            INTEGER PRIMARY KEY,
+    register_id   INTEGER NOT NULL REFERENCES bonus_registers(id) ON DELETE CASCADE,
+    pay_date      TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'Open',  -- Open, Paid, Cancelled
+    debit_account TEXT,
+    place         TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by    TEXT,
+    closed_at     TEXT,
+    closed_by     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS bonus_advice_rows (
+    id            INTEGER PRIMARY KEY,
+    advice_id     INTEGER NOT NULL REFERENCES bonus_advices(id) ON DELETE CASCADE,
+    row_id        INTEGER NOT NULL REFERENCES bonus_rows(id) ON DELETE CASCADE,
+    sr            INTEGER,
+    name          TEXT,
+    ifsc          TEXT,
+    bank_account  TEXT,
+    amount        REAL NOT NULL,
+    outcome       TEXT                           -- NULL while open; 'paid' or 'returned'
+);
+
+CREATE TABLE IF NOT EXISTS bonus_payments (
+    id            INTEGER PRIMARY KEY,
+    row_id        INTEGER NOT NULL REFERENCES bonus_rows(id) ON DELETE CASCADE,
+    amount        REAL NOT NULL,
+    paid_on       TEXT,
+    mode          TEXT NOT NULL DEFAULT 'Bank',  -- Bank, Cheque, Cash
+    advice_id     INTEGER REFERENCES bonus_advices(id) ON DELETE SET NULL,
+    note          TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by    TEXT
+);
+
+CREATE INDEX IF NOT EXISTS ix_bonus_rows   ON bonus_rows(register_id);
+CREATE INDEX IF NOT EXISTS ix_bonus_pay    ON bonus_payments(row_id);
+CREATE INDEX IF NOT EXISTS ix_bonus_advrow ON bonus_advice_rows(row_id);

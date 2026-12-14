@@ -632,3 +632,34 @@ body.portal.p-auth { padding: 0; display: grid; place-items: start center; backg
 .bill-foot { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap;
   border-top: 1px solid var(--line); }
 table.kv.bill-totals { width: min(380px, 100%); }
+
+/* Bonus */
+.choice-list { display: grid; gap: 10px; }
+.choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r);
+  cursor: pointer; transition: border-color .15s, background .15s; }
+.choice:hover { border-color: #c7cbe0; }
+.choice:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.choice input { margin-top: 3px; width: auto; flex: none; }
+.choice small { display: block; color: var(--ink-3); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
+table.bonus-sheet { font-size: 12.5px; }
+table.bonus-sheet th, table.bonus-sheet td { padding-left: 9px; padding-right: 9px; }
+table.bonus-sheet tr.grp th { text-align: center; font-size: 10.5px; padding-top: 6px; padding-bottom: 4px; border-bottom: 0; }
+table.bonus-sheet td.zero { color: #c2c6d3; }
+table.bonus-sheet td.sub { background: var(--surface-2); font-weight: 500; }
+table.bonus-sheet:not(.months-on) .m { display: none; }
+.inline-add { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 16px; }
+.inline-add h2 { width: 100%; margin-bottom: 0; }
+.inline-add .field { flex: 1 1 200px; }
+.mini-h { font-size: 13px; font-weight: 600; margin: 18px 0 8px; color: var(--ink-2); }
+.days-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.days-grid input { text-align: right; padding: 0 8px; }
+.days-grid label { font-size: 12px; }
+@media (max-width: 640px) { .days-grid { grid-template-columns: repeat(3, 1fr); } }
+.adv-foot { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; border-top: 1px solid var(--line); }
+.adv-foot .field { flex: 0 1 200px; }
+.adv-go { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+table.data tr.disabled td { color: var(--ink-3); }
+.bank-paste { margin-bottom: 16px; padding: 14px 18px; }
+.bank-paste summary { cursor: pointer; }
+.bank-paste form { margin-top: 10px; }
+.bank-paste textarea { font-family: var(--mono); font-size: 12.5px; }
