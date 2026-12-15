@@ -19,9 +19,9 @@ STATUSES = ["Draft", "Sent", "Part Paid", "Paid", "Cancelled"]
 
 
 def _client(con, cid):
-    c = con.execute("SELECT * FROM clients WHERE id = ?", (cid,)).fetchone()
+    c = con.execute("SELECT * FROM clients WHERE id = ? AND internal = 0", (cid,)).fetchone()
     if not c:
-        abort(404)
+        abort(404)                   # KJS own staff are not billed
     return dict(c)
 
 
@@ -51,12 +51,13 @@ def index():
     con = get_db()
     month, cid = selected()
     fy = fy_of(month)
-    clients = [dict(c) for c in con.execute("SELECT * FROM clients WHERE active = 1 ORDER BY sort, id")]
+    clients = [dict(c) for c in con.execute("SELECT * FROM clients WHERE active = 1 AND internal = 0 ORDER BY sort, id")]
+    own = bool(cid and con.execute("SELECT internal FROM clients WHERE id = ?", (cid,)).fetchone()["internal"])
     if cid:
         clients = [c for c in clients if c["id"] == cid]
     sections = [(c, fy_bills(con, c, fy)) for c in clients]
     others = ob.fy_list(con, fy, cid, get_settings(con))
-    return render_template("billing/index.html", sections=sections, fy=fy_label(fy), others=others)
+    return render_template("billing/index.html", sections=sections, fy=fy_label(fy), others=others, own=own)
 
 
 @bp.route("/<int:cid>/<month>", methods=["GET", "POST"])
@@ -115,7 +116,7 @@ def gst():
     con = get_db()
     month, cid = selected()
     fy = fy_of(month)
-    clients = [dict(c) for c in con.execute("SELECT * FROM clients ORDER BY sort, id")]
+    clients = [dict(c) for c in con.execute("SELECT * FROM clients WHERE internal = 0 ORDER BY sort, id")]
     if cid:
         clients = [c for c in clients if c["id"] == cid]
     other_numbered = [b for b in ob.fy_list(con, fy, cid, get_settings(con))
@@ -159,7 +160,7 @@ def gst():
 def _clients_for_form(con):
     return [dict(r) for r in con.execute(
         "SELECT id, name, bill_to_name, bill_to_line1, bill_to_line2, bill_to_line3, gstin, state_code, default_po "
-        "FROM clients ORDER BY active DESC, sort, id")]
+        "FROM clients WHERE internal = 0 ORDER BY active DESC, sort, id")]
 
 
 def _other_form(con, bill, lines, problems=None, status=200):

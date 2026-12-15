@@ -9,4 +9,21 @@
 <td class="num">{{ c.working }}</td><td class="num">{{ c.on_muster }}</td><td class="num">{{ c.epf_bill_rate|pct }} / {{ c.esic_bill_rate|pct }}</td>
 <td class="num">{{ c.service_charge|inr }}</td><td>{% if c.active %}<span class="badge ok">Active</span>{% else %}<span class="badge grey">Inactive</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="9" class="empty">No clients yet.</td></tr>{% endfor %}</tbody></table></div>
+
+<div class="card own-staff">
+  <div class="own-ico">{{ icon('users', 20) }}</div>
+  {% if own %}
+  <div class="own-body"><h2>{{ own.name }} <span class="badge grey">Not a client</span></h2>
+    <p class="muted small">KJS's own employees. Their attendance, payroll, wage slips, registers, PF/ESIC, salary payments and bonus work as for any company; they are never billed and are not in the list above.</p>
+    <div class="own-stats"><span><b>{{ own.working }}</b> working</span><span><b>{{ own.on_muster }}</b> on muster ({{ sel_month|month }})</span>{% if not own.active %}<span class="badge grey">Inactive</span>{% endif %}</div></div>
+  <div class="own-go">
+    <form method="post" action="{{ url_for('core.select') }}"><input type="hidden" name="client" value="{{ own.id }}"><input type="hidden" name="next" value="{{ url_for('payrun.index') }}"><button class="btn primary">Open payroll</button></form>
+    <a class="btn" href="{{ url_for('workers.index', client=own.id) }}">Employees</a>
+    {% if can('operator') %}<a class="btn ghost" href="{{ url_for('clients.edit', cid=own.id) }}">Details</a>{% endif %}</div>
+  {% else %}
+  <div class="own-body"><h2>Payroll for KJS's own employees</h2>
+    <p class="muted small">Run the office staff's salaries here too: attendance, payroll, wage slips, registers, PF/ESIC and salary payments, kept apart from the clients and never billed.</p></div>
+  {% if can('operator') %}<form method="post" action="{{ url_for('clients.own_staff') }}" class="own-go"><button class="btn primary">{{ icon('plus', 16) }} Set up KJS own staff</button></form>{% endif %}
+  {% endif %}
+</div>
 {% endblock %}

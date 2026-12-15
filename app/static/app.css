@@ -668,3 +668,10 @@ table.data tr.disabled td { color: var(--ink-3); }
 .confirm-up .field { flex: 1 1 260px; }
 .steps-mini { margin: 6px 0 14px; padding-left: 20px; color: var(--ink-2); }
 .steps-mini li { margin: 3px 0; }
+.own-staff { display: flex; gap: 16px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+.own-staff h2 { margin: 0 0 4px; display: flex; gap: 8px; align-items: center; }
+.own-staff p { margin: 0; max-width: 680px; }
+.own-ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--brand, var(--ink-2)); flex: none; }
+.own-body { flex: 1 1 320px; }
+.own-stats { display: flex; gap: 16px; margin-top: 8px; color: var(--ink-2); font-size: 13px; }
+.own-go { display: flex; gap: 8px; flex-wrap: wrap; }

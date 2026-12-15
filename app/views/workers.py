@@ -172,7 +172,7 @@ def _read_form(con):
 
 def _form_ctx(con, w, errors=None, is_new=False):
     return dict(w=w, sections=SECTIONS, errors=errors or {}, is_new=is_new,
-                clients=con.execute("SELECT id, name FROM clients ORDER BY sort, id").fetchall(),
+                clients=con.execute("SELECT id, name FROM clients ORDER BY internal, sort, id").fetchall(),
                 departments=_lookups(con, "department"), designations=_lookups(con, "designation"))
 
 

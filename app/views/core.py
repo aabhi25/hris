@@ -56,7 +56,8 @@ def inject():
         can=can,
         sel_month=month,
         sel_client_id=cid,
-        all_clients=[dict(r) for r in con.execute("SELECT id, code, name, active FROM clients ORDER BY sort, id")],
+        all_clients=[dict(r) for r in con.execute("SELECT id, code, name, active, internal FROM clients "
+                                                  "ORDER BY internal, sort, id")],
         month_options=month_choices(),
         latest_month=con.execute("SELECT MAX(month) m FROM attendance").fetchone()["m"],
         company=get_settings(con).get("company_name") or "KJS HRMS",
@@ -159,7 +160,8 @@ def home():
     errors = blocking_count(checks)
 
     client = dict(con.execute("SELECT * FROM clients WHERE id = ?", (cid,)).fetchone()) if cid else None
-    bill = bill_for(con, client, month, rows) if client else None
+    own = bool(client and client["internal"])
+    bill = bill_for(con, client, month, rows) if client and not own else None
     invoice = con.execute("SELECT * FROM invoices WHERE client_id = ? AND month = ?", (cid, month)).fetchone() if cid else None
     locked = lock_info(con, month, cid) if cid else None
 
@@ -217,6 +219,9 @@ def home():
              (dt.datetime.now() - last_backup).days < 2),
              text=f"Last backup {last_backup:%d-%m-%Y %H:%M}" if last_backup else "No backup yet"),
     ]
+    if own:                                  # KJS own staff are never billed: no invoice step
+        steps = [s for s in steps if s["n"] != 10]
+        steps[-1]["n"] = 10
     attention = [c for c in checks if c["count"] and c["level"] in ("error", "warning")]
     return render_template("home.html", t=t, bill=bill, steps=steps, attention=attention, locked=locked,
                            client=client, errors=errors)

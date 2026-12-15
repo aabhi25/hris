@@ -126,6 +126,13 @@ def migrate(con) -> None:
                         "REFERENCES bonus_uploads(id) ON DELETE SET NULL")
         con.execute("UPDATE meta SET value = '10' WHERE key = 'schema_version'")
         con.commit()
+        version = 10
+    if version < 11:
+        # v11: KJS's own staff run through payroll as an internal establishment that is not a client.
+        if "internal" not in _columns(con, "clients"):
+            con.execute("ALTER TABLE clients ADD COLUMN internal INTEGER NOT NULL DEFAULT 0")
+        con.execute("UPDATE meta SET value = '11' WHERE key = 'schema_version'")
+        con.commit()
 
 
 def _migrate_v2(con) -> None:

@@ -2,7 +2,7 @@
 {% block title %}{{ c.name or 'Add client' }}{% endblock %}
 {% block content %}
 <div class="crumb"><a href="{{ url_for('clients.index') }}">{{ icon('arrow-left', 14) }} Clients</a></div>
-<div class="page-head"><div><h1>{{ c.name or 'Add a client' }}</h1></div></div>
+<div class="page-head"><div><h1>{{ c.name or 'Add a client' }}</h1>{% if c.internal %}<div class="sub">KJS's own employees · not a client · never billed</div>{% endif %}</div></div>
 <form method="post" class="card">
 {% for title, fs in fields %}<fieldset><legend>{{ title }}</legend><div class="form-grid">
   {% for key, label, kind in fs %}
@@ -12,7 +12,8 @@
     {% else %}{{ field(key, label, c.get(key), kind, errors, key in ('code', 'name')) }}{% endif %}
   {% endfor %}
 </div></fieldset>{% endfor %}
-<p class="muted small">Same state code as your company = CGST + SGST; a different state = IGST.</p>
-<div class="form-actions">{% if can('operator') %}<button class="btn primary">Save client</button>{% endif %}<a class="btn" href="{{ url_for('clients.index') }}">Cancel</a></div>
+{% if c.internal %}<p class="muted small">KJS's own employees: payroll, wage slips, registers, PF/ESIC and salary payments work as for a client, but nothing is billed, so there are no billing details.</p>
+{% else %}<p class="muted small">Same state code as your company = CGST + SGST; a different state = IGST.</p>{% endif %}
+<div class="form-actions">{% if can('operator') %}<button class="btn primary">{{ 'Save' if c.internal else 'Save client' }}</button>{% endif %}<a class="btn" href="{{ url_for('clients.index') }}">Cancel</a></div>
 </form>
 {% endblock %}

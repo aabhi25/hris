@@ -50,7 +50,7 @@ def selected() -> tuple[str, int | None]:
     if cid == "all":
         return month, None
     if cid is None:
-        first = con.execute("SELECT id FROM clients WHERE active = 1 ORDER BY sort, id LIMIT 1").fetchone()
+        first = con.execute("SELECT id FROM clients WHERE active = 1 ORDER BY internal, sort, id LIMIT 1").fetchone()
         cid = first["id"] if first else None
         session["client_id"] = cid if cid else "all"
     return month, cid

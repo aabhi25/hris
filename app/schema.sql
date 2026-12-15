@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS clients (
     report_contractor   TEXT,
     report_company_name TEXT,
     active              INTEGER NOT NULL DEFAULT 1,
-    sort                INTEGER NOT NULL DEFAULT 0
+    sort                INTEGER NOT NULL DEFAULT 0,
+    internal            INTEGER NOT NULL DEFAULT 0   -- 1 = KJS's own staff: payroll only, never billed, not a client
 );
 
 CREATE TABLE IF NOT EXISTS workers (

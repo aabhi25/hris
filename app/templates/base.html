@@ -48,7 +48,8 @@
           {{ icon('building', 16) }}
           <select name="client" data-autosubmit aria-label="Company">
             <option value="all" {{ 'selected' if not sel_client_id }}>All companies</option>
-            {% for c in all_clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == sel_client_id }}>{{ c.name }}</option>{% endfor %}
+            {% for c in all_clients if not c.internal %}<option value="{{ c.id }}" {{ 'selected' if c.id == sel_client_id }}>{{ c.name }}</option>{% endfor %}
+            {% for c in all_clients if c.internal %}<optgroup label="KJS · not billed"><option value="{{ c.id }}" {{ 'selected' if c.id == sel_client_id }}>{{ c.name }}</option></optgroup>{% endfor %}
           </select>
         </label>
         <label class="picker" title="Month">

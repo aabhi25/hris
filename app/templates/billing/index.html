@@ -3,6 +3,7 @@
 <div class="page-head"><div><h1>Billing · FY {{ fy }}</h1><div class="sub">Payroll invoice amounts come straight from the payroll. For anything else, make a bill by hand: New bill.</div></div>
 <div class="actions"><a class="btn" href="{{ url_for('billing.gst') }}">GST summary</a>
 {% if can('operator') %}<a class="btn primary" href="{{ url_for('billing.other_new') }}">{{ icon('plus', 16) }} New bill</a>{% endif %}</div></div>
+{% if own %}<div class="note" style="margin-bottom:16px">KJS own staff are not billed: no invoice is made for them. Pick a client in the top bar to see its invoices.</div>{% endif %}
 {% for c, months in sections %}
 <div class="card flush">
   <div class="card-head"><h2>{{ c.name }}</h2><span class="muted small">{{ c.code }} · GSTIN {{ c.gstin or '-' }}</span></div>
