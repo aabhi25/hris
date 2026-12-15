@@ -20,6 +20,7 @@ uses it in a browser from any computer or phone.
 | Monthly work | Import the client's attendance and OT sheets (upload or paste, with a preview), advances and deductions, the payroll run with checks, month locking |
 | Reports | Form XVII register of wages, muster roll, OT, advances and fines registers, workmen register, wage slips, bank advice, EPFO ECR text file, ESIC upload, employment card, service certificate. Each is available as PDF and Excel. |
 | Billing | Invoice per client per month (PDF), invoice numbers, PO, TDS, payments, outstanding amounts, GST summary. **New bill**: a bill made by hand for anything outside payroll (fees, supplies, one-off services) with any number of lines, CGST + SGST or IGST from the state code, its own PDF; same invoice number series, counted in the GST summary |
+| Salary payments | Each month's net pay per worker with its status: Pending, In advice, Part paid, Paid (Nothing to pay when net is 0). Bank advice in the bank's upload format for ticked workers still to be paid, only once the month is locked; paid and in-advice workers are left out so nobody is paid twice. Mark an advice paid (untick returned workers) or cancel it; cheque / cash payments on the worker; overpayments flagged |
 | Bonus | Yearly bonus register per group, in the bonus sheet's layout (days for each month, G.TOTAL, wages = rate ÷ 26 × days, bonus = wages × 8.33% to 20%, eligible from 30 days). Read the bonus sheet as it is (with payments already made), or take the days from the payroll. Bank advice in the bank's format for ticked workers still to be paid; each worker is Pending, In advice, Part paid or Paid, so nobody is paid twice; overpayments are flagged. Register download with the sheet's formulas |
 | Admin | Company settings, dated statutory rates, users and roles, daily backups with download and restore, full change log |
 
@@ -39,7 +40,9 @@ The Home screen lists these steps and ticks each one when it is done:
 5. **Payroll**: clear the blocking checks, then **Lock month**. A locked month is frozen.
    Only an administrator can reopen it, and must give a reason.
 6. **Reports**: wage slips, Form XVII, bank advice, ECR file, ESIC file.
-7. **Billing**: enter the invoice number and date, then print the invoice. Record the
+7. **Salary payments**: tick the workers to pay, make the bank advice, send the file to the bank,
+   then mark it paid. Paid workers drop out of the list.
+8. **Billing**: enter the invoice number and date, then print the invoice. Record the
    payment when it arrives.
 
 ## Users and roles

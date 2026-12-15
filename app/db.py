@@ -46,6 +46,7 @@ DEFAULT_SETTINGS = {
     "bonus_min_days": "30",
     "bonus_advice_place": "",
     "bonus_advice_type": "10",
+    "salary_advice_scheme": "SALARY",
 }
 
 DEFAULT_RATES = dict(
@@ -111,6 +112,11 @@ def migrate(con) -> None:
     if version < 8:
         # v8: bonus registers, bank advices and payments; the tables come from the schema.
         con.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
+        con.commit()
+        version = 8
+    if version < 9:
+        # v9: monthly salary bank advices and payments; the tables come from the schema.
+        con.execute("UPDATE meta SET value = '9' WHERE key = 'schema_version'")
         con.commit()
 
 

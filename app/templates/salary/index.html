@@ -1,0 +1,104 @@
+{% extends 'base.html' %}{% block title %}Salary payments {{ month|month }}{% endblock %}
+{% block content %}
+{% set badge = {'Paid':'ok','Pending':'warn','Part paid':'warn','In advice':'info','Nothing to pay':'grey'} %}
+<div class="page-head">
+  <div><h1>Salary payments · {{ month|monthlong }}</h1>
+    <div class="sub">{{ sel_client.name if sel_client else 'All companies' }} · net pay from the payroll. A bank advice takes only workers still to be paid, so nobody is paid twice.</div></div>
+  {% if can('operator') and s.pending_n %}<div class="actions"><a class="btn primary" href="?tab=advice">{{ icon('file', 16) }} Make bank advice</a></div>{% endif %}
+</div>
+
+{% if s.unlocked_n %}<div class="note warn" style="margin-bottom:16px">The payroll for {{ month|monthlong }} is not locked{{ ' for every company' if not sel_client }}, so {{ s.unlocked_n }} worker{{ 's' if s.unlocked_n > 1 }} cannot go into a bank advice yet: their pay could still change. <a href="{{ url_for('payrun.index') }}">Lock the month on Payroll</a> first.</div>{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><div class="k">Workers to pay</div><div class="v">{{ s.owed_n }}{% if s.workers > s.owed_n %} <small>+ {{ s.workers - s.owed_n }} with nothing to pay</small>{% endif %}</div></div>
+  <div class="kpi"><div class="k">Net salary</div><div class="v"><small>₹</small>{{ s.due|inr }}</div></div>
+  <div class="kpi"><div class="k">Paid · {{ s.paid_n }} workers</div><div class="v" style="color:var(--ok)"><small>₹</small>{{ s.paid|inr }}</div></div>
+  <div class="kpi"><div class="k">At the bank · {{ s.in_advice_n }} workers</div><div class="v"><small>₹</small>{{ s.in_advice|inr }}</div></div>
+  <div class="kpi accent"><div class="k">Still to pay · {{ s.pending_n }} workers</div><div class="v"><small>₹</small>{{ s.pending|inr }}</div></div>
+  {% if s.excess_n %}<div class="kpi"><div class="k">Paid more than the salary · {{ s.excess_n }}</div><div class="v" style="color:var(--err)"><small>₹</small>{{ s.excess|inr }}</div></div>{% endif %}
+</div>
+
+<nav class="tabs">
+  {% for k, l in [('workers','Workers'),('advice','Bank advice'),('payments','Payments')] %}
+  <a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ l }}{% if k == 'advice' and s.pending_n %} <span class="badge warn">{{ s.pending_n }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+{% if tab == 'workers' %}
+<div class="filters">
+  <div class="seg">
+    <a href="?tab=workers" class="{{ 'on' if not status }}">All {{ rows|length }}</a>
+    {% for st in ['Pending','Part paid','In advice','Paid','Nothing to pay'] %}{% if s.counts[st] %}
+    <a href="?tab=workers&status={{ st|urlencode }}" class="{{ 'on' if status == st }}">{{ st }} {{ s.counts[st] }}</a>{% endif %}{% endfor %}
+    {% if s.excess_n %}<a href="?tab=workers&status=Excess" class="{{ 'on' if status == 'Excess' }}">Overpaid {{ s.excess_n }}</a>{% endif %}
+  </div>
+  <input type="search" placeholder="Filter by name or code" data-filter="#st">
+</div>
+<div class="card flush"><div class="table-wrap tall"><table class="data" id="st">
+  <thead><tr><th class="num">Sr</th><th>Code</th><th>Name</th>{% if not sel_client %}<th>Company</th>{% endif %}<th class="num">Paid days</th><th class="num">Gross</th><th class="num">Deductions</th><th class="num">Net pay</th><th>Status</th><th class="num">Paid</th><th class="num">Balance</th></tr></thead>
+  <tbody>{% for r in shown %}<tr data-href="{{ url_for('salary.worker', wid=r.worker_id, month=month) }}">
+    <td class="num muted">{{ r.sr }}</td><td class="code">{{ r.code }}</td><td class="nowrap"><b>{{ r.name }}</b>{% if r.left %} <span class="badge grey">left</span>{% endif %}</td>
+    {% if not sel_client %}<td>{{ r.client_name }}</td>{% endif %}
+    <td class="num">{{ r.days|days }}</td><td class="num">{{ r.gross|inr }}</td><td class="num">{{ r.deductions|inr }}</td><td class="num"><b>{{ r.net|inr }}</b></td>
+    <td class="nowrap"><span class="badge {{ badge[r.status] }}">{{ r.status }}</span>{% if r.excess %} <span class="badge err">+{{ r.excess|inr }} extra</span>{% endif %}
+      {% if r.advice %}<div class="muted small">advice {{ r.advice.pay_date|date }}</div>{% endif %}</td>
+    <td class="num">{{ r.paid|inr if r.paid else '' }}{% if r.payments %}<div class="muted small">{{ r.payments[-1].paid_on|date or 'no date' }}</div>{% endif %}</td>
+    <td class="num">{{ r.balance|inr if r.balance else '' }}</td></tr>
+  {% else %}<tr><td colspan="11" class="empty">{{ 'No workers with this status.' if status else 'No payroll for this month.' }}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+
+{% elif tab == 'advice' %}
+{% if not can('operator') %}<div class="note">Bank advices are made by an operator or administrator.</div>
+{% else %}
+<div class="note" style="margin-bottom:16px">Only workers whose salary for {{ month|monthlong }} is <b>still to be paid</b> are listed. Workers already paid ({{ s.counts['Paid'] }}) or already in a bank advice ({{ s.in_advice_n }}) are left out, so nobody can be paid twice. After the bank pays, open the advice and mark it paid.</div>
+{% if s.no_bank_n %}<div class="note warn" style="margin-bottom:16px">{{ s.no_bank_n }} worker{{ 's' if s.no_bank_n > 1 }} {{ 'have' if s.no_bank_n > 1 else 'has' }} no bank account or IFSC, so cannot be ticked. Add them on the worker's profile, or record a cheque or cash payment.</div>{% endif %}
+<form method="post" action="{{ url_for('salary.make_advice') }}">
+<input type="hidden" name="month" value="{{ month }}">
+<div class="card flush">
+  <div class="card-head"><h2>Still to be paid · {{ pending|length }}</h2><input type="search" placeholder="Filter by name or code" data-filter="#adv" style="max-width:240px"></div>
+  <div class="table-wrap tall"><table class="data" id="adv">
+    <thead><tr><th style="width:36px"><input type="checkbox" data-check-all="wid" aria-label="Tick all"></th><th class="num">Sr</th><th>Code</th><th>Name</th>{% if not sel_client %}<th>Company</th>{% endif %}<th>IFSC</th><th>Bank A/c no.</th><th class="num">Net pay</th><th class="num">Already paid</th><th class="num">Amount to pay</th></tr></thead>
+    <tbody>{% for r in pending %}<tr class="{{ 'disabled' if not r.can_advise or not r.has_bank }}">
+      <td>{% if r.can_advise and r.has_bank %}<input type="checkbox" name="wid" value="{{ r.worker_id }}" data-amount="{{ r.balance }}">{% endif %}</td>
+      <td class="num muted">{{ r.sr }}</td><td class="code">{{ r.code }}</td><td><a href="{{ url_for('salary.worker', wid=r.worker_id, month=month) }}"><b>{{ r.name }}</b></a></td>
+      {% if not sel_client %}<td>{{ r.client_name }}</td>{% endif %}
+      <td class="code">{{ r.bank_ifsc }}</td><td class="code">{{ r.account }}{% if not r.has_bank %}<a class="badge warn" href="{{ url_for('workers.edit', wid=r.worker_id) }}">No bank details</a>{% elif not r.locked %}<span class="badge grey">Month not locked</span>{% endif %}</td>
+      <td class="num">{{ r.due|inr }}</td><td class="num">{{ r.paid|inr if r.paid else '' }}</td><td class="num"><b>{{ r.balance|inr }}</b></td></tr>
+    {% else %}<tr><td colspan="10" class="empty">Nobody is waiting to be paid for {{ month|monthlong }}. {% if s.in_advice_n %}{{ s.in_advice_n }} workers are in a bank advice not yet marked paid: see Payments.{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if pending %}<div class="card-body adv-foot">
+    <div class="field"><label>Payment date</label><input type="date" name="pay_date" value="{{ today }}" required></div>
+    <div class="field"><label>Debit account</label><input type="text" name="debit_account" value="{{ debit }}" inputmode="numeric"></div>
+    <div class="field"><label>Place</label><input type="text" name="place" value="{{ place }}"></div>
+    <div class="adv-go"><div class="muted small"><b data-count="wid">0</b> ticked · ₹<b data-sum="wid">0</b></div>
+      <button class="btn primary">{{ icon('file', 16) }} Make bank advice</button></div>
+  </div>{% endif %}
+</div>
+</form>
+{% endif %}
+
+{% else %}
+<div class="card flush">
+  <div class="card-head"><h2>Bank advices · {{ month|monthlong }}</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Payment date</th>{% if not sel_client %}<th>Company</th>{% endif %}<th class="num">Workers</th><th class="num">Amount</th><th>Status</th><th>Made by</th><th></th></tr></thead>
+    <tbody>{% for a in advices %}<tr data-href="{{ url_for('salary.advice', aid=a.id) }}">
+      <td class="nowrap"><b>{{ a.pay_date|date }}</b></td>{% if not sel_client %}<td>{{ a.client_name or 'All companies' }}</td>{% endif %}
+      <td class="num">{{ a.n }}</td><td class="num">{{ a.amount|inr }}</td>
+      <td>{% if a.status == 'Open' %}<span class="badge info">At the bank · not marked paid</span>{% elif a.status == 'Paid' %}<span class="badge ok">Paid {{ a.n_paid }} of {{ a.n }}</span>{% else %}<span class="badge grey">Cancelled</span>{% endif %}</td>
+      <td class="muted small">{{ a.created_by or '' }} · {{ a.created_at[:10]|date }}</td>
+      <td><a class="btn sm" href="{{ url_for('salary.advice_xlsx', aid=a.id) }}">Excel</a></td></tr>
+    {% else %}<tr><td colspan="7" class="empty">No bank advices for {{ month|monthlong }} yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+<div class="card flush">
+  <div class="card-head"><h2>Other payments</h2><span class="muted small">Recorded on a worker: cheque, cash or a direct transfer</span></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Date</th><th>Name</th><th class="num">Amount</th><th>Mode</th><th>Note</th></tr></thead>
+    <tbody>{% for p in other_pay %}<tr data-href="{{ url_for('salary.worker', wid=p.worker_id, month=month) }}">
+      <td class="nowrap">{{ p.paid_on|date or 'No date' }}</td><td>{{ p.name }}</td><td class="num">{{ p.amount|inr }}</td><td>{{ p.mode }}</td><td class="muted small">{{ p.note or '' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">None.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

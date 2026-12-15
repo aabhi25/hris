@@ -387,3 +387,49 @@ CREATE TABLE IF NOT EXISTS bonus_payments (
 CREATE INDEX IF NOT EXISTS ix_bonus_rows   ON bonus_rows(register_id);
 CREATE INDEX IF NOT EXISTS ix_bonus_pay    ON bonus_payments(row_id);
 CREATE INDEX IF NOT EXISTS ix_bonus_advrow ON bonus_advice_rows(row_id);
+
+-- Monthly salary payments: bank advices for a month's net pay, and what each worker has been paid.
+CREATE TABLE IF NOT EXISTS salary_advices (
+    id            INTEGER PRIMARY KEY,
+    month         TEXT NOT NULL,                 -- the wage month, YYYY-MM-01
+    client_id     INTEGER REFERENCES clients(id),
+    pay_date      TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'Open',  -- Open, Paid, Cancelled
+    debit_account TEXT,
+    place         TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by    TEXT,
+    closed_at     TEXT,
+    closed_by     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS salary_advice_rows (
+    id            INTEGER PRIMARY KEY,
+    advice_id     INTEGER NOT NULL REFERENCES salary_advices(id) ON DELETE CASCADE,
+    worker_id     INTEGER NOT NULL REFERENCES workers(id),
+    month         TEXT NOT NULL,
+    sr            INTEGER,
+    code          TEXT,
+    name          TEXT,
+    ifsc          TEXT,
+    bank_account  TEXT,
+    amount        REAL NOT NULL,
+    outcome       TEXT                           -- NULL while open; 'paid' or 'returned'
+);
+
+CREATE TABLE IF NOT EXISTS salary_payments (
+    id            INTEGER PRIMARY KEY,
+    worker_id     INTEGER NOT NULL REFERENCES workers(id),
+    month         TEXT NOT NULL,
+    amount        REAL NOT NULL,
+    paid_on       TEXT,
+    mode          TEXT NOT NULL DEFAULT 'Bank',  -- Bank, Cheque, Cash
+    advice_id     INTEGER REFERENCES salary_advices(id) ON DELETE SET NULL,
+    note          TEXT,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by    TEXT
+);
+
+CREATE INDEX IF NOT EXISTS ix_salpay_wm  ON salary_payments(worker_id, month);
+CREATE INDEX IF NOT EXISTS ix_saladv_wm  ON salary_advice_rows(worker_id, month);
+CREATE INDEX IF NOT EXISTS ix_saladv_m   ON salary_advices(month);

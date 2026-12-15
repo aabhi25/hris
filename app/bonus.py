@@ -21,11 +21,11 @@ import io
 import json
 import re
 
+from .payouts import MODES, settle, sheet_name, advice_xlsx as _advice_xlsx  # noqa: F401
 from .util import clean_code, fy_label, fy_months, month_label, parse_date, xround
 
 MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"]
 BASIS_DAYS = 26
-MODES = ["Bank", "Cheque", "Cash"]
 STATUSES = ["Pending", "In advice", "Part paid", "Paid", "Not eligible"]
 IFSC_RE = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
 
@@ -88,24 +88,10 @@ def rows_with_status(con, reg: dict) -> list[dict]:
     for r in rows:
         r.update(calc(r, reg))
         r["payments"] = paid.get(r["id"], [])
-        r["paid"] = round(sum(p["amount"] for p in r["payments"]), 2)
-        gap = round(r["due"] - r["paid"], 2)
-        r["balance"] = gap if gap >= 1 else 0          # paise left by an unrounded payment count as paid
-        r["excess"] = -gap if gap <= -1 else 0
         r["advice"] = open_adv.get(r["id"])
+        r.update(settle(r["due"], r["payments"], r["advice"], r["eligible"]))
         r["account"], r["bank_ifsc"] = effective_bank(r)
         r["has_bank"] = bool(r["account"] and r["bank_ifsc"])
-        if not r["eligible"]:
-            r["status"] = "Not eligible"
-        elif r["advice"]:
-            r["status"] = "In advice"
-        elif r["due"] and r["balance"] == 0:
-            r["status"] = "Paid"
-        elif r["paid"] > 0:
-            r["status"] = "Part paid"
-        else:
-            r["status"] = "Pending"
-        r["can_advise"] = r["status"] in ("Pending", "Part paid") and r["balance"] > 0
     return rows
 
 
@@ -497,39 +483,13 @@ def register_xlsx(reg: dict, rows: list[dict]) -> bytes:
     return buf.getvalue()
 
 
-ADVICE_HEADS = ["AMOUNT", "DEBIT A/C", "IFSC CODE", "BENIFICIARY BANK A/C NO", "TYPE", "NAME OF THE BENEFICIARIES",
-                "PLACE", "SCHEME", "SR NO"]
-
-
 def advice_sheet_name(advice: dict, reg: dict) -> str:
-    d = parse_date(advice["pay_date"])
-    return (f"{d.day} {d:%b %y}".upper() + f"({reg['name']})")[:31] if d else reg["name"][:31]
+    return sheet_name(advice["pay_date"], reg["name"])
 
 
 def advice_xlsx(advice: dict, reg: dict, lines: list[dict], adv_type: str) -> bytes:
     """The bank's bonus upload format: one row per worker."""
-    import xlsxwriter
-    buf = io.BytesIO()
-    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
-    ws = wb.add_worksheet(advice_sheet_name(advice, reg))
-    b = wb.add_format({"bold": True})
-    t = wb.add_format({"num_format": "@"})
-    for j, h in enumerate(ADVICE_HEADS):
-        ws.write(0, j, h, b)
-    for i, ln in enumerate(lines, 1):
-        ws.write_number(i, 0, ln["amount"])
-        ws.write_string(i, 1, advice.get("debit_account") or "", t)
-        ws.write_string(i, 2, ln["ifsc"] or "", t)
-        ws.write_string(i, 3, ln["bank_account"] or "", t)
-        ws.write_string(i, 4, adv_type or "", t)
-        ws.write_string(i, 5, (ln["name"] or "").upper(), t)
-        ws.write_string(i, 6, advice.get("place") or "", t)
-        ws.write_string(i, 7, "BONUS", t)
-        ws.write_number(i, 8, ln["sr"] or i)
-    for j, w in enumerate([10, 18, 15, 22, 6, 28, 12, 9, 7]):
-        ws.set_column(j, j, w)
-    wb.close()
-    return buf.getvalue()
+    return _advice_xlsx(advice_sheet_name(advice, reg), advice, lines, adv_type, "BONUS")
 
 
 def fy_choices(today: dt.date | None = None) -> list[int]:

@@ -180,6 +180,8 @@ def home():
                                "WHERE r.effective_from = ?" + (" AND w.client_id = ?" if cid else ""),
                                [month] + ([cid] if cid else [])).fetchone()["n"]
 
+    from .. import salary_pay
+    pay_s = salary_pay.summary(salary_pay.rows(con, month, cid))
     s = get_settings(con)
     bdir = Path(current_app.config["BACKUP_DIR"])
     backups = sorted(bdir.glob("kjs-hrms_*.db")) if bdir.exists() else []
@@ -203,11 +205,15 @@ def home():
              text=(f"Locked {locked['locked_at'][:16]}" if locked else "Not locked yet") if cid else "Pick one company"),
         dict(n=8, title="Print and export", url=url_for("reports.index"), ok=None,
              text="Wage slips, Form XVII, bank advice, ECR, ESIC"),
-        dict(n=9, title="Raise the invoice", url=url_for("billing.index"),
+        dict(n=9, title="Pay salaries", url=url_for("salary.index"),
+             ok=(pay_s["pending_n"] == 0 and pay_s["in_advice_n"] == 0) if pay_s["owed_n"] else None,
+             text=(f"{pay_s['paid_n']} of {pay_s['owed_n']} paid" + (f", {pay_s['in_advice_n']} at the bank"
+                   if pay_s["in_advice_n"] else "")) if pay_s["owed_n"] else "No net pay yet"),
+        dict(n=10, title="Raise the invoice", url=url_for("billing.index"),
              ok=bool(invoice and invoice["invoice_no"]) if cid else None,
              text=(f"Invoice {invoice['invoice_no']}" if invoice and invoice["invoice_no"] else "Not raised yet")
              if cid else "Pick one company"),
-        dict(n=10, title="Backup", url=url_for("admin.backups"), ok=bool(last_backup and
+        dict(n=11, title="Backup", url=url_for("admin.backups"), ok=bool(last_backup and
              (dt.datetime.now() - last_backup).days < 2),
              text=f"Last backup {last_backup:%d-%m-%Y %H:%M}" if last_backup else "No backup yet"),
     ]

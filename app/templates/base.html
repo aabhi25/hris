@@ -25,6 +25,7 @@
       <a href="{{ url_for('attendance.index') }}" class="{{ 'on' if ep.startswith('attendance.') }}">{{ icon('calendar') }} Attendance &amp; OT</a>
       <a href="{{ url_for('ledger.index') }}" class="{{ 'on' if ep.startswith('ledger.') }}">{{ icon('wallet') }} Advances &amp; deductions</a>
       <a href="{{ url_for('payrun.index') }}" class="{{ 'on' if ep.startswith('payrun.') }}">{{ icon('calc') }} Payroll</a>
+      <a href="{{ url_for('salary.index') }}" class="{{ 'on' if ep.startswith('salary.') }}">{{ icon('cash') }} Salary payments</a>
       <a href="{{ url_for('reports.index') }}" class="{{ 'on' if ep.startswith('reports.') or ep.startswith('registrations.') }}">{{ icon('file') }} Reports</a>
       <a href="{{ url_for('billing.index') }}" class="{{ 'on' if ep.startswith('billing.') }}">{{ icon('receipt') }} Billing</a>
       <a href="{{ url_for('bonus.index') }}" class="{{ 'on' if ep.startswith('bonus.') }}">{{ icon('gift') }} Bonus</a>

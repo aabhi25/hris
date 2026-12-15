@@ -9,7 +9,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, s
 
 from .. import bonus as bn
 from ..db import audit, current_user, get_db, get_settings
-from ..util import fy_label, iso, parse_date
+from ..util import fy_label, inr, iso, parse_date, xround
 from . import can, require
 
 bp = Blueprint("bonus", __name__, url_prefix="/bonus")
@@ -353,7 +353,7 @@ def add_payment(row_id):
         flash("This worker's bonus is already paid in full. Tick \"Pay more than the bonus\" to record it anyway.",
               "error")
     elif amount > r["balance"] + 1 and request.form.get("confirm_extra") != "1":
-        flash(f"That is more than the balance of ₹{r['balance']:,.0f}. Tick \"Pay more than the bonus\" to record it anyway.",
+        flash(f"That is more than the balance of ₹{inr(xround(r['balance']))}. Tick \"Pay more than the bonus\" to record it anyway.",
               "error")
     else:
         cur = con.execute("INSERT INTO bonus_payments(row_id, amount, paid_on, mode, note, created_by) "
@@ -449,7 +449,7 @@ def make_advice(rid):
     total = sum(r["balance"] for r in picked)
     audit(con, "bonus_advice", aid, "create", dict(register=rid, workers=len(picked), amount=total, pay_date=pay_date))
     con.commit()
-    flash(f"Bank advice made for {len(picked)} workers, ₹{total:,.0f}. Download it for the bank. These workers are now "
+    flash(f"Bank advice made for {len(picked)} workers, ₹{inr(xround(total))}. Download it for the bank. These workers are now "
           "out of the pending list; once the bank has paid, mark the advice paid.", "ok")
     return redirect(url_for("bonus.advice", aid=aid))
 
@@ -521,7 +521,7 @@ def advice_paid(aid):
     audit(con, "bonus_advice", aid, "paid", dict(paid=n, amount=amt, paid_on=paid_on))
     con.commit()
     left = len(_lines(con, aid)) - n
-    flash(f"{n} workers marked paid (₹{amt:,.0f})." + (f" {left} not paid by the bank are back in the pending list."
+    flash(f"{n} workers marked paid (₹{inr(xround(amt))})." + (f" {left} not paid by the bank are back in the pending list."
                                                       if left else ""), "ok")
     return redirect(url_for("bonus.advice", aid=aid))
 

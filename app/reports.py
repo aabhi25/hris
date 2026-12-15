@@ -350,7 +350,7 @@ REPORTS = OrderedDict([
     ("workmen", dict(title="Register of Workmen", form="Form XIII / I", fn=workmen, group="Registers",
                      desc="One line per worker with personal and employment details.")),
     ("bank", dict(title="Bank Advice", form="", fn=bank_advice, group="Payments and uploads",
-                  desc="Net pay by bank transfer, to send to the bank.")),
+                  desc="Everyone's net pay in one letter. To pay only those not yet paid, and keep track, use Salary payments.")),
     ("ecr", dict(title="EPFO ECR Upload", form="ECR text file", fn=ecr, group="Payments and uploads",
                  desc="PF contributions in the #~# text format for the EPFO portal.")),
     ("esic", dict(title="ESIC Upload", form="Monthly contribution", fn=esic, group="Payments and uploads",
