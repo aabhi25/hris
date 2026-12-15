@@ -1,0 +1,72 @@
+{% extends 'base.html' %}{% block title %}Bank confirmation {{ up.filename or '' }}{% endblock %}
+{% block content %}
+{% set badge = {'ok':'ok','warn':'warn','error':'err','grey':'grey'} %}
+{% set review = up.status == 'Review' %}
+<div class="crumb"><a href="{{ url_for('bonus.register', rid=reg.id, tab='confirm') }}">{{ icon('arrow-left', 14) }} Bonus · {{ reg.name }} · FY {{ fy }}</a></div>
+<div class="page-head">
+  <div><h1>Bank confirmation · {{ up.filename or 'upload' }}
+    {% if review %}<span class="badge warn">Waiting for review</span>{% elif up.status == 'Applied' %}<span class="badge ok">Applied</span>{% else %}<span class="badge grey">Discarded</span>{% endif %}</h1>
+    <div class="sub">Sheet "{{ up.sheet }}"{% if up.sheet_date %} ({{ up.sheet_date|date }}){% endif %} · uploaded {{ up.uploaded_at[:10]|date }} {{ up.uploaded_at[11:16] }} by {{ up.uploaded_by or '' }}{% if not review %} · {{ up.status|lower }} by {{ up.closed_by or '' }} on {{ (up.closed_at or '')[:10]|date }}{% endif %}{% if up.paid_on %} · paid on {{ up.paid_on|date }}{% endif %}</div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('bonus.upload_report', uid=up.id) }}">{{ icon('download', 16) }} Review report (Excel)</a>
+    <a class="btn ghost" href="{{ url_for('bonus.upload_file', uid=up.id) }}">Uploaded file</a></div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="k">Lines in the sheet</div><div class="v">{{ lines|length }} <small>· ₹{{ up.total|inr }}</small></div></div>
+  {% if review %}
+  <div class="kpi accent"><div class="k">Ready to mark paid · {{ chk.ready|length }}</div><div class="v"><small>₹</small>{{ chk.ready_amount|inr }}</div></div>
+  {% if chk.warnings %}<div class="kpi"><div class="k">Need a look · {{ chk.warnings|length }}</div><div class="v">{{ chk.warnings|length }} <small>will still be paid</small></div></div>{% endif %}
+  <div class="kpi"><div class="k">Problems · {{ chk.errors|length }}</div><div class="v" style="{{ 'color:var(--err)' if chk.errors }}"><small>₹</small>{{ chk.error_amount|inr }}</div></div>
+  {% else %}
+  <div class="kpi accent"><div class="k">{{ 'Marked paid' if up.status == 'Applied' else 'Discarded: nobody marked paid' }} · {{ up.paid_n }}</div><div class="v"><small>₹</small>{{ up.paid_amount|inr }}</div></div>
+  <div class="kpi"><div class="k">{{ 'Left out (problems)' if up.status == 'Applied' else 'Problems found' }}</div><div class="v" style="{{ 'color:var(--err)' if up.problems_n }}">{{ up.problems_n }}</div></div>
+  {% if up.returned_n %}<div class="kpi"><div class="k">Back to pending</div><div class="v">{{ up.returned_n }} <small>not in the sheet</small></div></div>{% endif %}
+  {% endif %}
+</div>
+
+{% if same %}<div class="note warn" style="margin-bottom:16px">This same file was already uploaded and applied on {{ same[0].uploaded_at[:10]|date }} by {{ same[0].uploaded_by or '' }} (<a href="{{ url_for('bonus.upload_view', uid=same[0].id) }}">see it</a>). Workers it paid show as <b>Already paid</b> and are not counted again.</div>{% endif %}
+
+{% if review %}
+  {% if chk.errors %}<div class="note err" style="margin-bottom:16px"><b>{{ chk.errors|length }} line{{ 's' if chk.errors|length > 1 }} will not be marked paid:</b>
+    {% for k, l in chk.counts.items() if l %}{{ l }} {{ errors[k]|lower }}{{ ', ' if not loop.last else '.' }}{% endfor %}
+    The rest can still be applied; correct these and upload a sheet with just those workers, or download the review report.</div>{% endif %}
+  {% for a in chk.advices %}<div class="note" style="margin-bottom:16px">Confirms the <a href="{{ url_for('bonus.advice', aid=a.id) }}">bank advice of {{ a.pay_date|date }}</a>: {{ a.confirmed }} worker{{ 's' if a.confirmed != 1 }} paid.
+    {% if a.returned %}<b>{{ a.returned|length }} in that advice {{ 'are' if a.returned|length > 1 else 'is' }} not in this sheet</b> ({{ a.returned|map(attribute='name')|join(', ') }}, ₹{{ a.returned_amount|inr }}) and will go back to the pending list for the next advice.{% elif not a.held %}Everyone in it is in this sheet.{% endif %}
+    {% if a.held %}<b>{{ a.held|length }} with a problem in this sheet</b> ({{ a.held|map(attribute='name')|join(', ') }}) will stay in the advice, kept out of new advices, until a corrected sheet is uploaded (or the advice is cancelled).{% else %}The advice is closed when you apply.{% endif %}</div>{% endfor %}
+{% elif advices %}<div class="note" style="margin-bottom:16px">Bank advice{{ 's' if advices|length > 1 }} confirmed by this sheet: {% for a in advices %}<a href="{{ url_for('bonus.advice', aid=a.id) }}">{{ a.pay_date|date }}</a> ({{ 'closed' if a.status != 'Open' else 'still open: ' ~ a.waiting ~ ' waiting for a corrected sheet' }}){{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
+
+<div class="filters">
+  <div class="seg">
+    <a href="?" class="{{ 'on' if not show }}">All {{ lines|length }}</a>
+    {% if n.ok %}<a href="?show=ok" class="{{ 'on' if show == 'ok' }}">{{ 'Ready' if review else 'Paid' }} {{ n.ok }}</a>{% endif %}
+    {% if n.warn %}<a href="?show=warn" class="{{ 'on' if show == 'warn' }}">{{ 'Check' if review else 'Paid, with a note' }} {{ n.warn }}</a>{% endif %}
+    {% if n.error %}<a href="?show=error" class="{{ 'on' if show == 'error' }}">Problems {{ n.error }}</a>{% endif %}
+  </div>
+  <input type="search" placeholder="Filter by name or account" data-filter="#ul">
+</div>
+<div class="card flush"><div class="table-wrap tall"><table class="data" id="ul">
+  <thead><tr><th class="num">Row</th><th class="num">SR NO</th><th>Name in the sheet</th><th>IFSC</th><th>Bank A/c no.</th><th class="num">Amount</th><th>Worker in the register</th><th>Result</th></tr></thead>
+  <tbody>{% for x in shown %}<tr>
+    <td class="num muted">{{ x.line_no }}</td><td class="num">{{ x.sr or '' }}</td>
+    <td>{{ x.name or '' }}{% if x.code %}<div class="code muted small">{{ x.code }}</div>{% endif %}</td>
+    <td class="code">{{ x.ifsc or '' }}</td><td class="code">{{ x.account or '' }}</td>
+    <td class="num">{{ x.amount|inr if x.amount is not none else '' }}</td>
+    <td>{% if x.row %}<a href="{{ url_for('bonus.row', row_id=x.row.id) }}"><b>{{ x.row_name }}</b></a>{% if x.row_code %} <span class="code muted small">{{ x.row_code }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td><span class="badge {{ badge[x.level] }}">{{ x.label }}</span>{% if x.text %}<div class="small {{ 'err-text' if x.level == 'error' else 'muted' }}">{{ x.text }}</div>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="empty">Nothing here.</td></tr>{% endfor %}</tbody>
+  {% if not show %}<tfoot><tr class="grand"><td colspan="5">Total</td><td class="num">{{ up.total|inr }}</td><td colspan="2"></td></tr></tfoot>{% endif %}
+</table></div>
+{% if review and can('operator') %}
+<form method="post" action="{{ url_for('bonus.upload_apply', uid=up.id) }}" class="card-body adv-foot"
+      data-confirm="Mark {{ chk.ready|length }} workers paid (₹{{ chk.ready_amount|inr }})?{% if chk.errors %} {{ chk.errors|length }} lines with problems are left out.{% endif %}">
+  <div class="field"><label>Date the bank paid</label><input type="date" name="paid_on" value="{{ paid_on }}" required></div>
+  <div class="adv-go"><div class="muted small">{{ chk.ready|length }} of {{ lines|length }} lines · ₹<b>{{ chk.ready_amount|inr }}</b>{% if chk.errors %} · {{ chk.errors|length }} left out{% endif %}</div>
+    <button class="btn primary" {{ 'disabled' if not chk.ready }}>{{ icon('check', 16) }} Confirm: mark {{ chk.ready|length }} paid</button></div>
+</form>
+{% endif %}
+</div>
+{% if review and can('operator') %}
+<form method="post" action="{{ url_for('bonus.upload_discard', uid=up.id) }}" data-confirm="Discard this upload? Nobody is marked paid." style="margin-top:14px">
+  <button class="btn ghost">Discard this upload</button></form>
+{% endif %}
+{% endblock %}

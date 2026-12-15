@@ -66,7 +66,7 @@
   {% if can('operator') and r.eligible and not r.advice %}
   <form method="post" action="{{ url_for('bonus.add_payment', row_id=r.id) }}" class="card" style="margin-top:16px">
     <h2>Record a payment</h2>
-    <p class="muted small">For a cheque, cash, or a transfer made outside a bank advice here.</p>
+    <p class="muted small">For a cheque or cash. Bank payments are marked paid by uploading the bank's confirmed sheet (Bank confirmation tab of the register).</p>
     <div class="form-grid" style="grid-template-columns:1fr 1fr">
       <div class="field"><label>Amount</label><input type="text" name="amount" inputmode="decimal" value="{{ r.balance|inr if r.balance else '' }}"></div>
       <div class="field"><label>Date paid</label><input type="date" name="paid_on" value="{{ today }}"></div>
@@ -75,7 +75,7 @@
     </div>
     {% if not r.balance %}<label class="check small"><input type="checkbox" name="confirm_extra" value="1"> Pay more than the bonus (already paid in full)</label>{% else %}<label class="check small"><input type="checkbox" name="confirm_extra" value="1"> Pay more than the balance</label>{% endif %}
     <div class="form-actions" style="margin-top:10px"><button class="btn">Record payment</button></div>
-  </form>{% elif r.advice %}<div class="note" style="margin-top:16px">In the bank advice of {{ r.advice.pay_date|date }} for ₹{{ r.advice.amount|inr }}. <a href="{{ url_for('bonus.advice', aid=r.advice.advice_id) }}">Open the advice</a> to mark it paid.</div>{% endif %}
+  </form>{% elif r.advice %}<div class="note" style="margin-top:16px">In the bank advice of {{ r.advice.pay_date|date }} for ₹{{ r.advice.amount|inr }}. It is marked paid when the bank's confirmed sheet is <a href="{{ url_for('bonus.register', rid=reg.id, tab='confirm') }}">uploaded</a>.</div>{% endif %}
   {% if can('operator') and not r.payments and not history %}
   <form method="post" action="{{ url_for('bonus.delete_row', row_id=r.id) }}" data-confirm="Remove {{ r.name }} from this register?" style="margin-top:16px">
     <button class="btn danger">{{ icon('trash', 16) }} Remove from register</button></form>{% endif %}

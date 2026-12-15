@@ -379,12 +379,56 @@ CREATE TABLE IF NOT EXISTS bonus_payments (
     paid_on       TEXT,
     mode          TEXT NOT NULL DEFAULT 'Bank',  -- Bank, Cheque, Cash
     advice_id     INTEGER REFERENCES bonus_advices(id) ON DELETE SET NULL,
+    upload_id     INTEGER REFERENCES bonus_uploads(id) ON DELETE SET NULL,  -- the bank confirmation it came from
     note          TEXT,
     created_at    TEXT NOT NULL DEFAULT (datetime('now')),
     created_by    TEXT
 );
 
+-- Bank confirmation uploads: the advice sheet sent back once the bank has paid. Each line is matched to a
+-- worker and checked; only clean lines become payments, and only when the upload is confirmed.
+CREATE TABLE IF NOT EXISTS bonus_uploads (
+    id            INTEGER PRIMARY KEY,
+    register_id   INTEGER NOT NULL REFERENCES bonus_registers(id) ON DELETE CASCADE,
+    filename      TEXT,
+    sheet         TEXT,
+    sheet_date    TEXT,                          -- the date in the sheet's name, if any
+    file_hash     TEXT,
+    file_data     BLOB,
+    status        TEXT NOT NULL DEFAULT 'Review',  -- Review, Applied, Discarded
+    lines_n       INTEGER NOT NULL DEFAULT 0,
+    total         REAL NOT NULL DEFAULT 0,
+    paid_n        INTEGER NOT NULL DEFAULT 0,    -- lines marked paid when applied
+    paid_amount   REAL NOT NULL DEFAULT 0,
+    problems_n    INTEGER NOT NULL DEFAULT 0,    -- lines left out because of an error
+    warnings_n    INTEGER NOT NULL DEFAULT 0,
+    returned_n    INTEGER NOT NULL DEFAULT 0,    -- advice lines not in the sheet, sent back to pending
+    paid_on       TEXT,
+    uploaded_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    uploaded_by   TEXT,
+    closed_at     TEXT,
+    closed_by     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS bonus_upload_lines (
+    id            INTEGER PRIMARY KEY,
+    upload_id     INTEGER NOT NULL REFERENCES bonus_uploads(id) ON DELETE CASCADE,
+    sheet         TEXT,
+    line_no       INTEGER,                       -- the row number in the Excel sheet
+    amount        REAL,
+    ifsc          TEXT,
+    account       TEXT,
+    name          TEXT,
+    sr            TEXT,
+    code          TEXT,
+    row_id        INTEGER REFERENCES bonus_rows(id) ON DELETE SET NULL,
+    result        TEXT,                          -- set when applied: paid, or the error that kept it out
+    message       TEXT,
+    payment_id    INTEGER
+);
+
 CREATE INDEX IF NOT EXISTS ix_bonus_rows   ON bonus_rows(register_id);
+CREATE INDEX IF NOT EXISTS ix_bonus_upl    ON bonus_upload_lines(upload_id);
 CREATE INDEX IF NOT EXISTS ix_bonus_pay    ON bonus_payments(row_id);
 CREATE INDEX IF NOT EXISTS ix_bonus_advrow ON bonus_advice_rows(row_id);
 

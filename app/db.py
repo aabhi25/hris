@@ -118,6 +118,14 @@ def migrate(con) -> None:
         # v9: monthly salary bank advices and payments; the tables come from the schema.
         con.execute("UPDATE meta SET value = '9' WHERE key = 'schema_version'")
         con.commit()
+        version = 9
+    if version < 10:
+        # v10: bonus bank confirmation uploads (tables from the schema); payments remember their upload.
+        if "upload_id" not in _columns(con, "bonus_payments"):
+            con.execute("ALTER TABLE bonus_payments ADD COLUMN upload_id INTEGER "
+                        "REFERENCES bonus_uploads(id) ON DELETE SET NULL")
+        con.execute("UPDATE meta SET value = '10' WHERE key = 'schema_version'")
+        con.commit()
 
 
 def _migrate_v2(con) -> None:

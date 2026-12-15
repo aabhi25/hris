@@ -22,12 +22,13 @@ import json
 import re
 
 from .payouts import MODES, settle, sheet_name, advice_xlsx as _advice_xlsx  # noqa: F401
-from .util import clean_code, fy_label, fy_months, month_label, parse_date, xround
+from .util import clean_code, fy_label, fy_months, inr, month_label, parse_date, xround
 
 MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"]
 BASIS_DAYS = 26
 STATUSES = ["Pending", "In advice", "Part paid", "Paid", "Not eligible"]
 IFSC_RE = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
+MANUAL_MODES = ["Cheque", "Cash"]          # bank payments come from the bank confirmation upload
 
 
 def month_index(d: dt.date) -> int:
@@ -84,7 +85,8 @@ def rows_with_status(con, reg: dict) -> list[dict]:
         paid.setdefault(p["row_id"], []).append(dict(p))
     open_adv = {r["row_id"]: dict(r) for r in con.execute(
         "SELECT ar.row_id, ar.amount, a.id advice_id, a.pay_date FROM bonus_advice_rows ar "
-        "JOIN bonus_advices a ON a.id = ar.advice_id WHERE a.register_id = ? AND a.status = 'Open'", (reg["id"],))}
+        "JOIN bonus_advices a ON a.id = ar.advice_id WHERE a.register_id = ? AND a.status = 'Open' AND ar.outcome IS NULL",
+        (reg["id"],))}
     for r in rows:
         r.update(calc(r, reg))
         r["payments"] = paid.get(r["id"], [])
@@ -501,3 +503,236 @@ def fy_choices(today: dt.date | None = None) -> list[int]:
 __all__ = ["MONTHS", "MODES", "STATUSES", "calc", "rows_with_status", "summary", "fill_from_payroll",
            "parse_workbook", "import_sheet", "register_xlsx", "advice_xlsx", "fy_choices", "fy_label",
            "month_label"]
+
+
+# ---------------------------------------------------------------- bank confirmation uploads
+
+ERRORS = {
+    "bad": "Not readable",
+    "unmatched": "No matching worker",
+    "ambiguous": "More than one worker",
+    "conflict": "Code and account disagree",
+    "account": "Account differs",
+    "duplicate": "Duplicate in the sheet",
+    "already_paid": "Already paid",
+    "not_eligible": "Not eligible",
+    "over": "More than the balance",
+}
+
+
+def check_upload(con, reg: dict, lines: list[dict]) -> dict:
+    """Match each line of a confirmed bank sheet to a register row and check it, without changing anything.
+
+    A line is matched by its employee code (if the sheet has one) or by the beneficiary account number,
+    using SR NO and the name to tell apart two workers who share an account. Each line ends up:
+        ok      -> will be marked paid
+        warn    -> will be marked paid, but something is worth a look (IFSC, name, a part payment)
+        error   -> left out: no worker, a duplicate, already paid, more than the balance ...
+    Open bank advices that have workers confirmed here are closed; their workers not in the sheet go
+    back to the pending list.
+    """
+    from . import bank_confirm as bc
+    rows = rows_with_status(con, reg)
+    by_acc, by_code, by_id = {}, {}, {r["id"]: r for r in rows}
+    for r in rows:
+        if r["account"]:
+            by_acc.setdefault(bc.account_key(r["account"]), []).append(r)
+        for c in {r["code"], r["w_emp_id"]} - {None, ""}:
+            by_code.setdefault(str(c), []).append(r)
+    out = []
+    for ln in lines:
+        x = dict(ln, row=None, level="ok", result="ok", notes=[])
+        out.append(x)
+        if ln.get("bad"):
+            x.update(level="error", result="bad", notes=[ln["bad"]])
+            continue
+        acc_rows = by_acc.get(bc.account_key(ln["account"]), []) if ln["account"] else []
+        code_rows = by_code.get(ln["code"], []) if ln["code"] else []
+        if ln["code"] and code_rows:
+            row = code_rows[0]
+            if ln["account"] and row not in acc_rows:
+                if acc_rows:
+                    x.update(level="error", result="conflict", notes=[
+                        f"Code {ln['code']} is {row['name']}, but account {ln['account']} is {acc_rows[0]['name']}'s."])
+                else:
+                    x.update(level="error", result="account", notes=[
+                        f"Code {ln['code']} is {row['name']}, whose account in the app is "
+                        f"{row['account'] or 'not recorded'}, not {ln['account']}. Correct the bank details, then upload again."])
+                x["row"] = row
+                continue
+        elif acc_rows:
+            cands = acc_rows
+            if len(cands) > 1 and ln["sr"]:
+                cands = [r for r in cands if str(r["sr"] or "") == ln["sr"]] or cands
+            if len(cands) > 1:
+                cands = [r for r in cands if bc.names_agree(r["name"], ln["name"])] or cands
+            if len(cands) > 1:
+                x.update(level="error", result="ambiguous", notes=[
+                    f"Account {ln['account']} belongs to {', '.join(r['name'] for r in cands)} in this register."])
+                continue
+            row = cands[0]
+        else:
+            x.update(level="error", result="unmatched")
+            what = f"employee code {ln['code']}" if ln["code"] and not ln["account"] else f"account {ln['account']}"
+            other = None
+            if ln["account"]:
+                for o in con.execute(
+                        "SELECT g.name, g.fy FROM bonus_rows r JOIN bonus_registers g ON g.id = r.register_id "
+                        "LEFT JOIN workers w ON w.id = r.worker_id WHERE g.id <> ? AND "
+                        "ltrim(coalesce(nullif(r.bank_account, ''), w.bank_account, ''), '0') = ? LIMIT 1",
+                        (reg["id"], bc.account_key(ln["account"]))):
+                    other = f"{o['name']} FY {fy_label(o['fy'])}"
+            x["notes"].append(f"No worker in this register has {what}."
+                              + (f" It is in the register {other}: upload the sheet there." if other else ""))
+            key = bc.name_key(ln["name"])
+            alike = [r for r in rows if not r["account"] and key and bc.name_key(r["name"]) == key]
+            if not other and len(alike) == 1:
+                a = alike[0]
+                x["notes"].append(f"{a['name']} (SI {a['sr']}) has no bank account recorded: if this is the same "
+                                  "person, add the bank details to the register, then upload the sheet again.")
+            continue
+        x["row"] = row
+        if ln["ifsc"] and row["bank_ifsc"] and ln["ifsc"] != row["bank_ifsc"]:
+            x["notes"].append(f"IFSC in the sheet is {ln['ifsc']}; the app has {row['bank_ifsc']}.")
+        if not bc.names_agree(row["name"], ln["name"]):
+            x["notes"].append(f"Name in the sheet is \"{ln['name']}\"; the register has \"{row['name']}\".")
+        if x["notes"]:
+            x.update(level="warn", result="warn")
+    # the same worker (or the same account) twice in the sheet
+    seen = {}
+    for x in out:
+        if x["result"] == "bad":
+            continue
+        keys = {("row", x["row"]["id"])} if x["row"] else set()
+        if x["account"]:
+            keys.add(("acc", bc.account_key(x["account"])))
+        for k in keys:
+            seen.setdefault(k, []).append(x)
+    for k, xs in seen.items():
+        if len(xs) > 1:
+            where = ", ".join(str(y["line_no"]) for y in xs)
+            for y in xs:
+                if y["result"] != "duplicate":
+                    y.update(level="error", result="duplicate",
+                             notes=[f"The same {'worker' if k[0] == 'row' else 'account'} is on rows {where} of the sheet. "
+                                    "Correct the sheet and upload it again."])
+    # what the payment does to each matched worker
+    for x in out:
+        if x["level"] == "error":
+            continue
+        r = x["row"]
+        if not r["eligible"]:
+            x.update(level="error", result="not_eligible", notes=[f"{r['name']} is not eligible for bonus this year."])
+        elif r["status"] == "Paid" or r["balance"] <= 0:
+            last = r["payments"][-1]["paid_on"] if r["payments"] else None
+            x.update(level="error", result="already_paid",
+                     notes=[f"Already paid ₹{_inr(r['paid'])}" + (f" on {parse_date(last):%d-%m-%Y}" if last else "")
+                            + ". Not counted again."])
+        elif x["amount"] > r["balance"] + 1:
+            x.update(level="error", result="over",
+                     notes=[f"₹{_inr(x['amount'])} is more than the ₹{_inr(r['balance'])} still due."])
+        else:
+            if x["amount"] < r["balance"] - 1:
+                x["notes"].append(f"Part payment: ₹{_inr(r['balance'] - x['amount'])} will still be due.")
+            if r["advice"] and abs(r["advice"]["amount"] - x["amount"]) >= 1:
+                x["notes"].append(f"The bank advice of {parse_date(r['advice']['pay_date']):%d-%m-%Y} had "
+                                  f"₹{_inr(r['advice']['amount'])}.")
+            if x["notes"]:
+                x.update(level="warn", result="warn")
+    ready = [x for x in out if x["level"] != "error"]
+    # open advices this sheet confirms: workers not in it go back to pending (the bank did not pay them);
+    # workers in it with a problem stay in the advice until a corrected sheet comes, so they cannot be paid twice
+    touched = {}
+    for x in ready:
+        if x["row"]["advice"]:
+            touched.setdefault(x["row"]["advice"]["advice_id"], set()).add(x["row"]["id"])
+    in_sheet = {x["row"]["id"] for x in out if x["row"] and x["level"] == "error"}
+    advices = []
+    for aid, confirmed in touched.items():
+        a = dict(con.execute("SELECT * FROM bonus_advices WHERE id = ?", (aid,)).fetchone())
+        rest = [dict(r) for r in con.execute("SELECT * FROM bonus_advice_rows WHERE advice_id = ? AND outcome IS NULL",
+                                             (aid,)) if r["row_id"] not in confirmed]
+        held = [r for r in rest if r["row_id"] in in_sheet]
+        back = [r for r in rest if r["row_id"] not in in_sheet]
+        advices.append(dict(a, confirmed=len(confirmed), returned=[by_id.get(r["row_id"], r) for r in back],
+                            returned_amount=sum(r["amount"] for r in back),
+                            held=[by_id.get(r["row_id"], r) for r in held], returned_ids=[r["id"] for r in back]))
+    errors = [x for x in out if x["level"] == "error"]
+    return dict(lines=out, ready=ready, errors=errors, warnings=[x for x in ready if x["level"] == "warn"],
+                ready_amount=sum(x["amount"] for x in ready), error_amount=sum(x["amount"] or 0 for x in errors),
+                total=sum(x["amount"] or 0 for x in out), advices=advices,
+                counts={k: sum(1 for x in errors if x["result"] == k) for k in ERRORS})
+
+
+def _inr(v) -> str:
+    return inr(xround(v))
+
+
+def upload_lines(con, uid: int) -> list[dict]:
+    return [dict(x) for x in con.execute("SELECT * FROM bonus_upload_lines WHERE upload_id = ? ORDER BY id", (uid,))]
+
+
+def apply_upload(con, reg: dict, up: dict, paid_on: str, user: str) -> dict:
+    """Mark paid every line that passes the checks (run again now), close the advices it confirms."""
+    chk = check_upload(con, reg, [dict(x, bad=x["message"] if x["result"] == "bad" else None)
+                                  for x in upload_lines(con, up["id"])])
+    note = f"Bank confirmation: {up['filename'] or 'upload'}"
+    for x in chk["lines"]:
+        pid = None
+        if x["level"] != "error":
+            r = x["row"]
+            aid = r["advice"]["advice_id"] if r["advice"] else None
+            pid = con.execute("INSERT INTO bonus_payments(row_id, amount, paid_on, mode, advice_id, upload_id, note, "
+                              "created_by) VALUES (?,?,?,?,?,?,?,?)",
+                              (r["id"], x["amount"], paid_on, "Bank", aid, up["id"], note, user)).lastrowid
+            if aid:
+                con.execute("UPDATE bonus_advice_rows SET outcome = 'paid' WHERE advice_id = ? AND row_id = ?",
+                            (aid, r["id"]))
+        con.execute("UPDATE bonus_upload_lines SET row_id = ?, result = ?, message = ?, payment_id = ? WHERE id = ?",
+                    (x["row"]["id"] if x["row"] else None, "paid" if pid else x["result"],
+                     " ".join(x["notes"]) or None, pid, x["id"]))
+    returned = 0
+    for a in chk["advices"]:
+        returned += len(a["returned_ids"])
+        for ar in a["returned_ids"]:
+            con.execute("UPDATE bonus_advice_rows SET outcome = 'returned' WHERE id = ?", (ar,))
+        if not a["held"]:
+            con.execute("UPDATE bonus_advices SET status = 'Paid', closed_at = datetime('now'), closed_by = ? "
+                        "WHERE id = ?", (user, a["id"]))
+    res = dict(paid_n=len(chk["ready"]), paid_amount=round(chk["ready_amount"], 2), problems_n=len(chk["errors"]),
+               warnings_n=len(chk["warnings"]), returned_n=returned)
+    con.execute("UPDATE bonus_uploads SET status = 'Applied', paid_on = ?, paid_n = ?, paid_amount = ?, problems_n = ?, "
+                "warnings_n = ?, returned_n = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?",
+                (paid_on, *res.values(), user, up["id"]))
+    return dict(res, advices=[a["id"] for a in chk["advices"]], held_n=sum(len(a["held"]) for a in chk["advices"]))
+
+
+def upload_report_xlsx(reg: dict, up: dict, lines: list[dict]) -> bytes:
+    """The review report: every line of the sheet with what happened to it."""
+    import xlsxwriter
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf, {"in_memory": True})
+    ws = wb.add_worksheet("Review")
+    b = wb.add_format({"bold": True})
+    t = wb.add_format({"num_format": "@"})
+    money = wb.add_format({"num_format": "#,##0.00"})
+    ws.write(0, 0, f"Bonus {reg['name']} FY {fy_label(reg['fy'])} · bank confirmation {up['filename'] or ''} · "
+                   f"uploaded {up['uploaded_at'][:16]} by {up['uploaded_by'] or ''} · {up['status']}", b)
+    heads = ["Sheet row", "AMOUNT", "IFSC CODE", "BANK A/C NO", "NAME IN SHEET", "SR NO", "CODE IN SHEET",
+             "Matched worker", "Code", "Result", "Details"]
+    for j, h in enumerate(heads):
+        ws.write(2, j, h, b)
+    for i, x in enumerate(lines, 3):
+        ws.write(i, 0, x["line_no"])
+        if x["amount"] is not None:
+            ws.write_number(i, 1, x["amount"], money)
+        for j, k in ((2, "ifsc"), (3, "account"), (4, "name"), (5, "sr"), (6, "code")):
+            ws.write_string(i, j, str(x.get(k) or ""), t)
+        ws.write_string(i, 7, x.get("row_name") or "")
+        ws.write_string(i, 8, x.get("row_code") or "", t)
+        ws.write_string(i, 9, x.get("label") or "")
+        ws.write_string(i, 10, x.get("text") or "")
+    for j, w in enumerate([9, 12, 13, 18, 26, 7, 12, 26, 12, 22, 70]):
+        ws.set_column(j, j, w)
+    wb.close()
+    return buf.getvalue()

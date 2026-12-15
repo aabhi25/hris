@@ -19,8 +19,8 @@
 </div>
 
 <nav class="tabs">
-  {% for k, l in [('register','Register'),('advice','Bank advice'),('payments','Payments'),('settings','Settings')] %}
-  <a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ l }}{% if k == 'advice' and s.pending_n %} <span class="badge warn">{{ s.pending_n }}</span>{% endif %}</a>
+  {% for k, l in [('register','Register'),('advice','Bank advice'),('confirm','Bank confirmation'),('payments','Payments'),('settings','Settings')] %}
+  <a href="?tab={{ k }}" class="{{ 'on' if tab == k }}">{{ l }}{% if k == 'advice' and s.pending_n %} <span class="badge warn">{{ s.pending_n }}</span>{% endif %}{% if k == 'confirm' and s.in_advice_n %} <span class="badge info">{{ s.in_advice_n }}</span>{% endif %}</a>
   {% endfor %}
 </nav>
 
@@ -75,7 +75,7 @@
 {% elif tab == 'advice' %}
 {% if not can('operator') %}<div class="note">Bank advices are made by an operator or administrator.</div>
 {% else %}
-<div class="note" style="margin-bottom:16px">Only workers whose bonus is <b>still to be paid</b> are listed. Workers already paid ({{ s.counts['Paid'] }}) or already in a bank advice ({{ s.in_advice_n }}) are left out, so nobody can be paid twice. After the bank pays, open the advice and mark it paid.</div>
+<div class="note" style="margin-bottom:16px">Only workers whose bonus is <b>still to be paid</b> are listed. Workers already paid ({{ s.counts['Paid'] }}) or already in a bank advice ({{ s.in_advice_n }}) are left out, so nobody can be paid twice. Making an advice does not mark anyone paid: once the bank confirms payment, upload the sheet under <a href="?tab=confirm">Bank confirmation</a>.</div>
 {% if s.no_bank_n %}<div class="note warn" style="margin-bottom:16px">{{ s.no_bank_n }} worker{{ 's' if s.no_bank_n > 1 }} still to be paid {{ 'have' if s.no_bank_n > 1 else 'has' }} no bank account or IFSC, so cannot be ticked.
   Paste their bank details below, open a worker to type them, or record a cheque or cash payment.</div>
 <details class="card bank-paste" {{ 'open' if s.no_bank_n == s.pending_n }}>
@@ -109,6 +109,37 @@
 </form>
 {% endif %}
 
+{% elif tab == 'confirm' %}
+{% if can('operator') %}
+<div class="card">
+  <h2>Upload the bank's payment confirmation</h2>
+  <ol class="steps-mini">
+    <li>Upload the bank advice sheet <b>only after the bank has confirmed the payment</b>, in the same format sent to the bank (AMOUNT, IFSC CODE, BENIFICIARY BANK A/C NO, NAME, SR NO; an employee code column is used too if present). Leave out anyone the bank did not pay.</li>
+    <li>Each line is matched to a worker by employee code or bank account number and checked: no matching worker, duplicates, already paid, or more than the balance. <b>Nobody is marked paid yet</b>: you get a review report first.</li>
+    <li>Confirm the review: the clean lines are marked <b>Paid</b> and drop out of the bank advice list. Lines with a problem are left out: they stay pending, or stay in their bank advice until a corrected sheet is uploaded.</li>
+  </ol>
+  {% if open_advices %}<p class="muted small">Waiting for confirmation: {% for a in open_advices %}<a href="{{ url_for('bonus.advice', aid=a.id) }}">advice of {{ a.pay_date|date }}</a> ({{ a.n }} workers, ₹{{ a.amount|inr }}){{ ', ' if not loop.last }}{% endfor %}. Workers in it who are not in the confirmed sheet go back to the pending list.</p>{% endif %}
+  <form method="post" action="{{ url_for('bonus.upload', rid=reg.id) }}" enctype="multipart/form-data" class="confirm-up">
+    <div class="field"><label>Confirmed bank advice (Excel)</label><input type="file" name="file" accept=".xlsx,.xlsm" required></div>
+    <button class="btn primary">{{ icon('upload', 16) }} Upload and check</button>
+  </form>
+</div>
+{% endif %}
+<div class="card flush" style="margin-top:16px">
+  <div class="card-head"><h2>Upload history</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Uploaded</th><th>File</th><th class="num">Workers</th><th class="num">Total amount</th><th class="num">Marked paid</th><th class="num">Problems</th><th>Status</th></tr></thead>
+    <tbody>{% for u in uploads %}<tr data-href="{{ url_for('bonus.upload_view', uid=u.id) }}">
+      <td class="nowrap"><b>{{ u.uploaded_at[:10]|date }}</b> <span class="muted small">{{ u.uploaded_at[11:16] }} · {{ u.uploaded_by or '' }}</span></td>
+      <td>{{ u.filename or '' }}<div class="muted small">sheet "{{ u.sheet }}"{% if u.paid_on %} · paid on {{ u.paid_on|date }}{% endif %}</div></td>
+      <td class="num">{{ u.lines_n }}</td><td class="num">{{ u.total|inr }}</td>
+      <td class="num">{% if u.status == 'Applied' %}{{ u.paid_n }} · ₹{{ u.paid_amount|inr }}{% endif %}</td>
+      <td class="num">{% if u.status != 'Review' %}{{ u.problems_n or '' }}{% endif %}</td>
+      <td>{% if u.status == 'Review' %}<span class="badge warn">Waiting for review</span>{% elif u.status == 'Applied' %}<span class="badge ok">Applied</span>{% if u.returned_n %} <span class="muted small">{{ u.returned_n }} back to pending</span>{% endif %}{% else %}<span class="badge grey">Discarded</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="7" class="empty">No bank confirmations uploaded yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+
 {% elif tab == 'payments' %}
 <div class="card flush">
   <div class="card-head"><h2>Bank advices</h2></div>
@@ -116,7 +147,7 @@
     <thead><tr><th>Payment date</th><th class="num">Workers</th><th class="num">Amount</th><th>Status</th><th>Made by</th><th></th></tr></thead>
     <tbody>{% for a in advices %}<tr data-href="{{ url_for('bonus.advice', aid=a.id) }}">
       <td class="nowrap"><b>{{ a.pay_date|date }}</b></td><td class="num">{{ a.n }}</td><td class="num">{{ a.amount|inr }}</td>
-      <td>{% if a.status == 'Open' %}<span class="badge info">At the bank · not marked paid</span>{% elif a.status == 'Paid' %}<span class="badge ok">Paid {{ a.n_paid }} of {{ a.n }}</span>{% else %}<span class="badge grey">Cancelled</span>{% endif %}</td>
+      <td>{% if a.status == 'Open' %}<span class="badge info">At the bank · awaiting confirmation</span>{% elif a.status == 'Paid' %}<span class="badge ok">Paid {{ a.n_paid }} of {{ a.n }}</span>{% else %}<span class="badge grey">Cancelled</span>{% endif %}</td>
       <td class="muted small">{{ a.created_by or '' }} · {{ a.created_at[:10]|date }}</td>
       <td><a class="btn sm" href="{{ url_for('bonus.advice_xlsx', aid=a.id) }}">Excel</a></td></tr>
     {% else %}<tr><td colspan="6" class="empty">No bank advices made in the app yet.</td></tr>{% endfor %}</tbody>

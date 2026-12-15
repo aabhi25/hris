@@ -4,37 +4,31 @@
 <div class="page-head">
   <div><h1>Bank advice · {{ a.pay_date|date }}
     {% if a.status == 'Open' %}<span class="badge info">At the bank</span>{% elif a.status == 'Paid' %}<span class="badge ok">Paid</span>{% else %}<span class="badge grey">Cancelled</span>{% endif %}</h1>
-    <div class="sub">{{ lines|length }} workers · ₹{{ total|inr }}{% if a.status == 'Paid' %} (₹{{ lines|selectattr('outcome', 'equalto', 'paid')|sum(attribute='amount')|inr }} paid){% endif %}{% if a.debit_account %} · debit A/c {{ a.debit_account }}{% endif %}{% if a.place %} · {{ a.place }}{% endif %} · sheet "{{ sheet }}" · made by {{ a.created_by or '' }}</div></div>
+    <div class="sub">{{ lines|length }} workers · ₹{{ total|inr }}{% set paid_amt = lines|selectattr('outcome', 'equalto', 'paid')|sum(attribute='amount') %}{% if paid_amt %} (₹{{ paid_amt|inr }} paid){% endif %}{% if a.debit_account %} · debit A/c {{ a.debit_account }}{% endif %}{% if a.place %} · {{ a.place }}{% endif %} · sheet "{{ sheet }}" · made by {{ a.created_by or '' }}</div></div>
   {% if a.status != 'Cancelled' %}<div class="actions"><a class="btn primary" href="{{ url_for('bonus.advice_xlsx', aid=a.id) }}">{{ icon('download', 16) }} Bank file (Excel)</a></div>{% endif %}
 </div>
 
 {% if a.status == 'Open' %}
-<div class="note" style="margin-bottom:16px">Send the Excel file to the bank. These workers are kept out of new advices until this one is closed.
-  When the bank has paid, keep the paid workers ticked and press <b>Mark paid</b>. Untick anyone the bank returned: they go back to the pending list.</div>
+<div class="note" style="margin-bottom:16px">{% if paid_amt %}Part of this advice is confirmed paid. The workers still <b>At the bank</b> had a problem in the confirmation sheet and are kept out of new advices: once it is corrected, upload a sheet with them under{% else %}Send the Excel file to the bank. These workers are kept out of new advices until the bank confirms.
+  Nobody is marked paid yet: once the bank confirms payment, upload the confirmed sheet under{% endif %}
+  <a href="{{ url_for('bonus.register', rid=reg.id, tab='confirm') }}"><b>Bank confirmation</b></a>. Workers left out of that sheet go back to the pending list.</div>
 {% endif %}
 
-<form method="post" action="{{ url_for('bonus.advice_paid', aid=a.id) }}" id="paidform">
 <div class="card flush">
   <div class="table-wrap"><table class="data">
-    <thead><tr>{% if a.status == 'Open' and can('operator') %}<th style="width:36px"><input type="checkbox" data-check-all="line" checked aria-label="Tick all"></th>{% endif %}
-      <th class="num">SR NO</th><th>Code</th><th>Name of the beneficiary</th><th>IFSC</th><th>Bank A/c no.</th><th class="num">Amount</th><th>Result</th></tr></thead>
+    <thead><tr><th class="num">SR NO</th><th>Code</th><th>Name of the beneficiary</th><th>IFSC</th><th>Bank A/c no.</th><th class="num">Amount</th><th>Result</th></tr></thead>
     <tbody>{% for x in lines %}<tr>
-      {% if a.status == 'Open' and can('operator') %}<td><input type="checkbox" name="line" value="{{ x.id }}" data-amount="{{ x.amount }}" checked></td>{% endif %}
       <td class="num">{{ x.sr or '' }}</td><td class="code">{{ x.code or '' }}</td><td><a href="{{ url_for('bonus.row', row_id=x.row_id) }}">{{ x.name }}</a></td>
       <td class="code">{{ x.ifsc }}</td><td class="code">{{ x.bank_account }}</td><td class="num">{{ x.amount|inr }}</td>
       <td>{% if x.outcome == 'paid' %}<span class="badge ok">Paid</span>{% elif x.outcome == 'returned' %}<span class="badge grey">{{ 'Cancelled' if a.status == 'Cancelled' else 'Not paid' }}</span>{% else %}<span class="badge info">At the bank</span>{% endif %}</td></tr>{% endfor %}</tbody>
-    <tfoot><tr class="grand">{% if a.status == 'Open' and can('operator') %}<td></td>{% endif %}<td colspan="5">Total</td><td class="num">{{ total|inr }}</td><td></td></tr></tfoot>
+    <tfoot><tr class="grand"><td colspan="5">Total</td><td class="num">{{ total|inr }}</td><td></td></tr></tfoot>
   </table></div>
-  {% if a.status == 'Open' and can('operator') %}
-  <div class="card-body adv-foot">
-    <div class="field"><label>Paid on</label><input type="date" name="paid_on" value="{{ a.pay_date }}"></div>
-    <div class="adv-go"><div class="muted small"><b data-count="line">0</b> ticked · ₹<b data-sum="line">0</b></div>
-      <button class="btn primary">{{ icon('check', 16) }} Mark paid</button></div>
-  </div>{% endif %}
 </div>
-</form>
 {% if a.status == 'Open' and can('operator') %}
-<form method="post" action="{{ url_for('bonus.advice_cancel', aid=a.id) }}" data-confirm="Cancel this advice? Only do this if the bank has not paid it. All {{ lines|length }} workers go back to the pending list." style="margin-top:14px">
-  <button class="btn danger">Cancel this advice</button></form>
+<div class="form-actions" style="margin-top:14px">
+  <a class="btn primary" href="{{ url_for('bonus.register', rid=reg.id, tab='confirm') }}">{{ icon('upload', 16) }} Upload bank confirmation</a>
+  <form method="post" action="{{ url_for('bonus.advice_cancel', aid=a.id) }}" data-confirm="Cancel this advice? Only do this if the bank has not paid it. Workers not yet confirmed go back to the pending list.">
+    <button class="btn danger">Cancel this advice</button></form>
+</div>
 {% endif %}
 {% endblock %}

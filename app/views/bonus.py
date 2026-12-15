@@ -7,6 +7,7 @@ import json
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 
+from .. import bank_confirm as bc
 from .. import bonus as bn
 from ..db import audit, current_user, get_db, get_settings
 from ..util import fy_label, inr, iso, parse_date, xround
@@ -151,10 +152,15 @@ def register(rid):
     other_pay = [dict(p) for p in con.execute(
         "SELECT p.*, r.name, r.code, r.sr FROM bonus_payments p JOIN bonus_rows r ON r.id = p.row_id "
         "WHERE r.register_id = ? AND p.advice_id IS NULL ORDER BY p.paid_on DESC, p.id DESC", (rid,))]
+    uploads = [dict(u) for u in con.execute(
+        "SELECT id, filename, sheet, sheet_date, status, lines_n, total, paid_n, paid_amount, problems_n, warnings_n, "
+        "returned_n, paid_on, uploaded_at, uploaded_by, closed_by FROM bonus_uploads WHERE register_id = ? "
+        "ORDER BY id DESC", (rid,))]
     settings = get_settings(con)
     last = advices[0] if advices else {}
     return render_template("bonus/register.html", reg=reg, rows=rows, shown=shown, s=s, tab=tab, status=status,
-                           advices=advices, other_pay=other_pay, months=bn.MONTHS, fy=fy_label(reg["fy"]),
+                           advices=advices, other_pay=other_pay, uploads=uploads,
+                           open_advices=[a for a in advices if a["status"] == "Open"], months=bn.MONTHS, fy=fy_label(reg["fy"]),
                            pending=[r for r in rows if r["can_advise"]],
                            debit=last.get("debit_account") or settings.get("bank_account") or "",
                            place=last.get("place") or settings.get("bonus_advice_place") or "",
@@ -209,8 +215,10 @@ def delete(rid):
     reg = _reg(con, rid)
     n = con.execute("SELECT COUNT(*) FROM bonus_advices WHERE register_id = ? AND status <> 'Cancelled'",
                     (rid,)).fetchone()[0]
+    n += con.execute("SELECT COUNT(*) FROM bonus_uploads WHERE register_id = ? AND status = 'Applied'",
+                     (rid,)).fetchone()[0]
     if n:
-        flash("This register has bank advices made in the app, so it cannot be deleted.", "error")
+        flash("This register has bank advices or bank confirmations, so it cannot be deleted.", "error")
         return redirect(url_for("bonus.register", rid=rid, tab="settings"))
     con.execute("DELETE FROM bonus_registers WHERE id = ?", (rid,))
     audit(con, "bonus_register", rid, "delete", dict(name=reg["name"], fy=reg["fy"]))
@@ -312,7 +320,7 @@ def row(row_id):
     history = [dict(a) for a in con.execute(
         "SELECT ar.*, a.pay_date, a.status FROM bonus_advice_rows ar JOIN bonus_advices a ON a.id = ar.advice_id "
         "WHERE ar.row_id = ? ORDER BY a.pay_date DESC, a.id DESC", (row_id,))]
-    return render_template("bonus/row.html", reg=reg, r=r, w=w, months=bn.MONTHS, modes=bn.MODES,
+    return render_template("bonus/row.html", reg=reg, r=r, w=w, months=bn.MONTHS, modes=bn.MANUAL_MODES,
                            history=history, fy=fy_label(reg["fy"]), today=dt.date.today().isoformat())
 
 
@@ -343,8 +351,11 @@ def add_payment(row_id):
     r = next(x for x in bn.rows_with_status(con, reg) if x["id"] == row_id)
     amount = _num(request.form.get("amount"))
     paid_on = iso(request.form.get("paid_on"))
-    mode = request.form.get("mode") if request.form.get("mode") in bn.MODES else "Bank"
-    if r["advice"]:
+    mode = request.form.get("mode")
+    if mode not in bn.MANUAL_MODES:
+        flash("Bank payments are marked paid by uploading the bank's confirmed sheet (Bank confirmation tab). "
+              "Record cheque or cash payments here.", "error")
+    elif r["advice"]:
         flash("This worker is in an open bank advice. Mark that advice paid, or take the worker out of it, first.",
               "error")
     elif not amount or amount <= 0 or not paid_on:
@@ -376,6 +387,8 @@ def delete_payment(pid):
     if p["advice_id"]:
         con.execute("UPDATE bonus_advice_rows SET outcome = 'returned' WHERE advice_id = ? AND row_id = ?",
                     (p["advice_id"], p["row_id"]))
+    con.execute("UPDATE bonus_upload_lines SET result = 'removed', message = 'Payment removed afterwards by ' || ? "
+                "WHERE payment_id = ?", (current_user(), pid))
     con.execute("DELETE FROM bonus_payments WHERE id = ?", (pid,))
     audit(con, "bonus_payment", pid, "delete", dict(row=p["row_id"], amount=p["amount"], paid_on=p["paid_on"]))
     con.commit()
@@ -450,7 +463,7 @@ def make_advice(rid):
     audit(con, "bonus_advice", aid, "create", dict(register=rid, workers=len(picked), amount=total, pay_date=pay_date))
     con.commit()
     flash(f"Bank advice made for {len(picked)} workers, ₹{inr(xround(total))}. Download it for the bank. These workers are now "
-          "out of the pending list; once the bank has paid, mark the advice paid.", "ok")
+          "out of the pending list; once the bank confirms payment, upload the confirmed sheet under Bank confirmation.", "ok")
     return redirect(url_for("bonus.advice", aid=aid))
 
 
@@ -493,39 +506,6 @@ def advice_xlsx(aid):
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-@bp.route("/advice/<int:aid>/paid", methods=["POST"])
-@require("operator")
-def advice_paid(aid):
-    """The bank has paid: ticked workers become Paid; unticked ones (returned by the bank) go back to pending."""
-    con = get_db()
-    a = _advice(con, aid)
-    if a["status"] != "Open":
-        flash("This advice is already closed.", "error")
-        return redirect(url_for("bonus.advice", aid=aid))
-    paid_ids = {int(x) for x in request.form.getlist("line") if x.isdigit()}
-    paid_on = iso(request.form.get("paid_on")) or a["pay_date"]
-    n = amt = 0
-    for ln in _lines(con, aid):
-        if ln["id"] in paid_ids:
-            con.execute("INSERT INTO bonus_payments(row_id, amount, paid_on, mode, advice_id, note, created_by) "
-                        "VALUES (?,?,?,?,?,?,?)", (ln["row_id"], ln["amount"], paid_on, "Bank", aid,
-                                                   f"Bank advice of {parse_date(a['pay_date']):%d-%m-%Y}",
-                                                   current_user()))
-            con.execute("UPDATE bonus_advice_rows SET outcome = 'paid' WHERE id = ?", (ln["id"],))
-            n += 1
-            amt += ln["amount"]
-        else:
-            con.execute("UPDATE bonus_advice_rows SET outcome = 'returned' WHERE id = ?", (ln["id"],))
-    con.execute("UPDATE bonus_advices SET status = 'Paid', closed_at = datetime('now'), closed_by = ? WHERE id = ?",
-                (current_user(), aid))
-    audit(con, "bonus_advice", aid, "paid", dict(paid=n, amount=amt, paid_on=paid_on))
-    con.commit()
-    left = len(_lines(con, aid)) - n
-    flash(f"{n} workers marked paid (₹{inr(xround(amt))})." + (f" {left} not paid by the bank are back in the pending list."
-                                                      if left else ""), "ok")
-    return redirect(url_for("bonus.advice", aid=aid))
-
-
 @bp.route("/advice/<int:aid>/cancel", methods=["POST"])
 @require("operator")
 def advice_cancel(aid):
@@ -534,10 +514,189 @@ def advice_cancel(aid):
     if a["status"] != "Open":
         flash("Only an open advice can be cancelled.", "error")
         return redirect(url_for("bonus.advice", aid=aid))
-    con.execute("UPDATE bonus_advices SET status = 'Cancelled', closed_at = datetime('now'), closed_by = ? WHERE id = ?",
-                (current_user(), aid))
-    con.execute("UPDATE bonus_advice_rows SET outcome = 'returned' WHERE advice_id = ?", (aid,))
-    audit(con, "bonus_advice", aid, "cancel", {})
+    paid = con.execute("SELECT COUNT(*) FROM bonus_advice_rows WHERE advice_id = ? AND outcome = 'paid'",
+                       (aid,)).fetchone()[0]
+    con.execute("UPDATE bonus_advices SET status = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?",
+                ("Paid" if paid else "Cancelled", current_user(), aid))
+    con.execute("UPDATE bonus_advice_rows SET outcome = 'returned' WHERE advice_id = ? AND outcome IS NULL", (aid,))
+    audit(con, "bonus_advice", aid, "cancel", dict(already_paid=paid))
     con.commit()
-    flash("Advice cancelled: its workers are back in the pending list. Make sure the bank has not processed it.", "ok")
+    flash(("Advice closed: workers not yet confirmed are back in the pending list; the ones already confirmed stay paid."
+           if paid else "Advice cancelled: its workers are back in the pending list.")
+          + " Make sure the bank has not processed them.", "ok")
     return redirect(url_for("bonus.register", rid=a["register_id"], tab="advice"))
+
+
+# ---------------------------------------------------------------- bank confirmation uploads
+
+LABELS = dict(bn.ERRORS, ok="Ready to mark paid", warn="Ready · check", paid="Marked paid",
+              removed="Payment removed later")
+
+
+def _upload(con, uid):
+    u = con.execute("SELECT * FROM bonus_uploads WHERE id = ?", (uid,)).fetchone()
+    if not u:
+        abort(404)
+    return dict(u)
+
+
+def _for_check(lines):
+    return [dict(x, bad=x["message"] if x["result"] == "bad" else None) for x in lines]
+
+
+def _view_lines(con, reg, up):
+    """Lines with their result: checked live while under review, as recorded once applied or discarded."""
+    stored = bn.upload_lines(con, up["id"])
+    if up["status"] == "Review":
+        chk = bn.check_upload(con, reg, _for_check(stored))
+        for x in chk["lines"]:
+            x.update(text=" ".join(x["notes"]), label=LABELS[x["result"]],
+                     row_name=x["row"]["name"] if x["row"] else None, row_code=x["row"]["code"] if x["row"] else None)
+        return chk["lines"], chk
+    rows = {r["id"]: r for r in con.execute("SELECT id, name, code FROM bonus_rows WHERE register_id = ?", (reg["id"],))}
+    for x in stored:
+        r = rows.get(x["row_id"])
+        x.update(text=x["message"] or "", row=dict(r) if r else None, row_name=r["name"] if r else None,
+                 row_code=r["code"] if r else None, label=LABELS.get(x["result"]) or (x["result"] or "").title(),
+                 level="ok" if x["result"] == "paid" and not x["message"] else
+                       "warn" if x["result"] in ("paid", "removed") else "error")
+        if up["status"] == "Discarded":
+            if x["result"] in bn.ERRORS:
+                x.update(label=bn.ERRORS[x["result"]], level="error")
+            else:
+                x.update(label="Not applied", level="grey")
+    return stored, None
+
+
+@bp.route("/<int:rid>/upload", methods=["POST"])
+@require("operator")
+def upload(rid):
+    """Step 1: read the sheet the bank has paid and keep it for review. Nothing is marked paid yet."""
+    con = get_db()
+    reg = _reg(con, rid)
+    f = request.files.get("file")
+    if not f or not f.filename:
+        flash("Choose the bank advice Excel file the bank has confirmed.", "error")
+        return redirect(url_for("bonus.register", rid=rid, tab="confirm"))
+    data = f.read()
+    try:
+        sheet = bc.parse(data)
+    except bc.BadSheet as e:
+        flash(str(e), "error")
+        return redirect(url_for("bonus.register", rid=rid, tab="confirm"))
+    h = bc.file_hash(data)
+    lines = sheet["lines"]
+    cur = con.execute("INSERT INTO bonus_uploads(register_id, filename, sheet, sheet_date, file_hash, file_data, "
+                      "lines_n, total, uploaded_by) VALUES (?,?,?,?,?,?,?,?,?)",
+                      (rid, f.filename[:200], ", ".join(sheet["sheets"])[:200], sheet["date"], h, data, len(lines),
+                       round(sum(x["amount"] or 0 for x in lines), 2), current_user()))
+    uid = cur.lastrowid
+    for x in lines:
+        con.execute("INSERT INTO bonus_upload_lines(upload_id, sheet, line_no, amount, ifsc, account, name, sr, code, "
+                    "result, message) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (uid, x["sheet"], x["line_no"], x["amount"], x["ifsc"] or None, x["account"] or None,
+                     x["name"] or None, x["sr"] or None, x["code"] or None, "bad" if x["bad"] else None, x["bad"]))
+    audit(con, "bonus_upload", uid, "upload", dict(register=rid, file=f.filename, lines=len(lines)))
+    con.commit()
+    return redirect(url_for("bonus.upload_view", uid=uid))
+
+
+@bp.route("/upload/<int:uid>")
+def upload_view(uid):
+    con = get_db()
+    up = _upload(con, uid)
+    reg = _reg(con, up["register_id"])
+    lines, chk = _view_lines(con, reg, up)
+    same = [dict(u) for u in con.execute(
+        "SELECT id, uploaded_at, uploaded_by, status FROM bonus_uploads WHERE file_hash = ? AND id <> ? "
+        "AND register_id = ? AND status = 'Applied' ORDER BY id", (up["file_hash"], uid, reg["id"]))]
+    advices = [dict(a) for a in con.execute(
+        "SELECT DISTINCT a.*, (SELECT COUNT(*) FROM bonus_advice_rows ar WHERE ar.advice_id = a.id AND ar.outcome IS NULL) "
+        "waiting FROM bonus_advices a JOIN bonus_payments p ON p.advice_id = a.id WHERE p.upload_id = ?",
+        (uid,))] if up["status"] == "Applied" else []
+    show = request.args.get("show") or ""
+    shown = [x for x in lines if not show or x["level"] == show]
+    paid_on = up["paid_on"] or up["sheet_date"] or next(
+        (a["pay_date"] for a in (chk["advices"] if chk else [])), None) or dt.date.today().isoformat()
+    return render_template("bonus/upload.html", up=up, reg=reg, lines=lines, shown=shown, show=show, chk=chk,
+                           same=same, advices=advices, fy=fy_label(reg["fy"]), paid_on=paid_on, errors=bn.ERRORS,
+                           n={lv: sum(1 for x in lines if x["level"] == lv) for lv in ("ok", "warn", "error", "grey")})
+
+
+@bp.route("/upload/<int:uid>/apply", methods=["POST"])
+@require("operator")
+def upload_apply(uid):
+    """Step 2: after review, mark the clean lines paid. Lines with an error are left out and listed."""
+    con = get_db()
+    up = _upload(con, uid)
+    reg = _reg(con, up["register_id"])
+    if up["status"] != "Review":
+        flash("This upload has already been dealt with.", "error")
+        return redirect(url_for("bonus.upload_view", uid=uid))
+    paid_on = iso(request.form.get("paid_on"))
+    if not paid_on:
+        flash("Enter the date the bank paid.", "error")
+        return redirect(url_for("bonus.upload_view", uid=uid))
+    chk = bn.check_upload(con, reg, _for_check(bn.upload_lines(con, uid)))
+    if not chk["ready"]:
+        flash("No line in this sheet can be marked paid: see the problems below.", "error")
+        return redirect(url_for("bonus.upload_view", uid=uid))
+    res = bn.apply_upload(con, reg, up, paid_on, current_user())
+    audit(con, "bonus_upload", uid, "apply", dict(paid_on=paid_on, **res))
+    con.commit()
+    msg = f"{res['paid_n']} worker{'s' if res['paid_n'] != 1 else ''} marked paid, ₹{inr(xround(res['paid_amount']))}."
+    if res["returned_n"]:
+        msg += f" {res['returned_n']} in the bank advice but not in this sheet are back in the pending list."
+    if res["held_n"]:
+        msg += (f" {res['held_n']} in the bank advice with a problem in this sheet stay in the advice until a corrected "
+                "sheet is uploaded.")
+    flash(msg, "ok")
+    if res["problems_n"]:
+        flash(f"{res['problems_n']} lines were not marked paid. They are listed below; correct them and upload a sheet "
+              "with just those workers.", "error")
+    return redirect(url_for("bonus.upload_view", uid=uid))
+
+
+@bp.route("/upload/<int:uid>/discard", methods=["POST"])
+@require("operator")
+def upload_discard(uid):
+    con = get_db()
+    up = _upload(con, uid)
+    if up["status"] != "Review":
+        flash("Only an upload still under review can be discarded.", "error")
+        return redirect(url_for("bonus.upload_view", uid=uid))
+    chk = bn.check_upload(con, _reg(con, up["register_id"]), _for_check(bn.upload_lines(con, uid)))
+    for x in chk["lines"]:                     # keep what the review found, for the history
+        con.execute("UPDATE bonus_upload_lines SET row_id = ?, result = ?, message = ? WHERE id = ?",
+                    (x["row"]["id"] if x["row"] else None, x["result"], " ".join(x["notes"]) or None, x["id"]))
+    con.execute("UPDATE bonus_uploads SET status = 'Discarded', problems_n = ?, warnings_n = ?, closed_at = datetime('now'), "
+                "closed_by = ? WHERE id = ?", (len(chk["errors"]), len(chk["warnings"]), current_user(), uid))
+    audit(con, "bonus_upload", uid, "discard", {})
+    con.commit()
+    flash("Upload discarded: nobody was marked paid.", "ok")
+    return redirect(url_for("bonus.register", rid=up["register_id"], tab="confirm"))
+
+
+@bp.route("/upload/<int:uid>/report.xlsx")
+def upload_report(uid):
+    con = get_db()
+    up = _upload(con, uid)
+    reg = _reg(con, up["register_id"])
+    lines, _ = _view_lines(con, reg, up)
+    data = bn.upload_report_xlsx(reg, up, lines)
+    audit(con, "export", uid, "bonus_upload_report", {})
+    con.commit()
+    return send_file(io.BytesIO(data), as_attachment=True,
+                     download_name=f"Bonus-confirmation-review-{uid}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp.route("/upload/<int:uid>/file")
+def upload_file(uid):
+    con = get_db()
+    up = _upload(con, uid)
+    if not up["file_data"]:
+        abort(404)
+    return send_file(io.BytesIO(up["file_data"]), as_attachment=True,
+                     download_name=up["filename"] or f"bank-confirmation-{uid}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
